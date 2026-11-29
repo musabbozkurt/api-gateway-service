@@ -19,7 +19,7 @@
     <properties>
         <java.version>26</java.version>
         <springdoc-openapi-starter-webflux-ui.version>3.2.1</springdoc-openapi-starter-webflux-ui.version>
-        <awaitility.version>4.3.0</awaitility.version>
+        <awaitility.version>4.4.0</awaitility.version>
         <org.mapstruct.version>1.6.3</org.mapstruct.version>
         <jboss-logging.version>3.6.3.Final</jboss-logging.version>
         <opentelemetry-logback-appender-1.0.version>2.34.0-alpha</opentelemetry-logback-appender-1.0.version>
@@ -30,7 +30,7 @@
         <dockerfile-maven-plugin.version>1.4.13</dockerfile-maven-plugin.version>
         <!--suppress UnresolvedMavenProperty -->
         <registry>${env.CI_REGISTRY}/${env.CI_REGION}/${project.artifactId}</registry>
-        <versions-maven-plugin.version>2.25.2</versions-maven-plugin.version>
+        <versions-maven-plugin.version>2.25.3</versions-maven-plugin.version>
     </properties>
 
     <dependencies>
