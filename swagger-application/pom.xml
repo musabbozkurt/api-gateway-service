@@ -22,10 +22,10 @@
         <java.version>26</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
-        <springdoc-openapi-starter-webmvc-ui.version>3.2.1</springdoc-openapi-starter-webmvc-ui.version>
+        <springdoc-openapi-starter-webmvc-ui.version>3.3.0</springdoc-openapi-starter-webmvc-ui.version>
         <org.projectlombok.version>1.18.48</org.projectlombok.version>
         <opentelemetry-logback-appender-1.0.version>2.34.0-alpha</opentelemetry-logback-appender-1.0.version>
-        <protobuf.version>4.36.2</protobuf.version>
+        <protobuf.version>4.37.0</protobuf.version>
         <logstash-logback-encoder.version>9.0</logstash-logback-encoder.version>
         <moneta.version>1.4.5</moneta.version>
         <spring-cloud.version>2026.0.0</spring-cloud.version>
