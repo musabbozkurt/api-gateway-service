@@ -26,7 +26,7 @@ public interface NotificationTemplateApi {
                                       "code": "ORDER_CONFIRMATION",
                                       "name": "Order Confirmation",
                                       "subject": "Your Order #{{orderNumber}} is Confirmed",
-                                      "body": "<p>Dear {{customerName}}, your order #{{orderNumber}} has been confirmed.</p>",
+                                      "body": "PHA+RGVhciB7e2N1c3RvbWVyTmFtZX19LCB5b3VyIG9yZGVyICN7e29yZGVyTnVtYmVyfX0gaGFzIGJlZW4gY29uZmlybWVkLjwvcD4=",
                                       "description": "Sent after a successful order placement",
                                       "active": true
                                     }"""),
@@ -35,7 +35,7 @@ public interface NotificationTemplateApi {
                                       "channel": "SMS",
                                       "code": "OTP_VERIFICATION",
                                       "name": "OTP Verification",
-                                      "body": "Your verification code is {{otpCode}}. Valid for {{validMinutes}} minutes.",
+                                      "body": "WW91ciB2ZXJpZmljYXRpb24gY29kZSBpcyB7e290cENvZGV9fS4gVmFsaWQgZm9yIHt7dmFsaWRNaW51dGVzfX0gbWludXRlcy4=",
                                       "description": "OTP code sent for user verification",
                                       "active": true
                                     }"""),
@@ -45,7 +45,7 @@ public interface NotificationTemplateApi {
                                       "code": "ORDER_SHIPPED",
                                       "name": "Order Shipped",
                                       "subject": "Your order is on its way!",
-                                      "body": "Your order #{{orderNumber}} has been shipped and will arrive by {{deliveryDate}}.",
+                                      "body": "WW91ciBvcmRlciAje3tvcmRlck51bWJlcn19IGhhcyBiZWVuIHNoaXBwZWQgYW5kIHdpbGwgYXJyaXZlIGJ5IHt7ZGVsaXZlcnlEYXRlfX0u",
                                       "description": "Push notification sent when an order is shipped",
                                       "active": true
                                     }""")
@@ -64,7 +64,7 @@ public interface NotificationTemplateApi {
                                       "code": "ORDER_CONFIRMATION",
                                       "name": "Order Confirmation v2",
                                       "subject": "Order #{{orderNumber}} Confirmed",
-                                      "body": "<h1>Thank you!</h1><p>Dear {{customerName}}, your order has been confirmed.</p>",
+                                      "body": "PGgxPlRoYW5rIHlvdSE8L2gxPjxwPkRlYXIge3tjdXN0b21lck5hbWV9fSwgeW91ciBvcmRlciBoYXMgYmVlbiBjb25maXJtZWQuPC9wPg==",
                                       "description": "Updated order confirmation email template",
                                       "active": true
                                     }"""),
@@ -73,7 +73,7 @@ public interface NotificationTemplateApi {
                                       "channel": "SMS",
                                       "code": "OTP_VERIFICATION",
                                       "name": "OTP Verification v2",
-                                      "body": "{{otpCode}} is your verification code. Expires in {{validMinutes}} min.",
+                                      "body": "e3tvdHBDb2RlfX0gaXMgeW91ciB2ZXJpZmljYXRpb24gY29kZS4gRXhwaXJlcyBpbiB7e3ZhbGlkTWludXRlc319IG1pbi4=",
                                       "description": "Updated OTP verification SMS",
                                       "active": true
                                     }"""),
@@ -83,7 +83,7 @@ public interface NotificationTemplateApi {
                                       "code": "ORDER_SHIPPED",
                                       "name": "Order Shipped v2",
                                       "subject": "Shipment update",
-                                      "body": "Great news! Order #{{orderNumber}} is out for delivery.",
+                                      "body": "R3JlYXQgbmV3cyEgT3JkZXIgI3t7b3JkZXJOdW1iZXJ9fSBpcyBvdXQgZm9yIGRlbGl2ZXJ5Lg==",
                                       "description": "Updated shipment push notification",
                                       "active": true
                                     }""")

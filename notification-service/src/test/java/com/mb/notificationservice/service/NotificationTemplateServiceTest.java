@@ -24,6 +24,7 @@ import org.springframework.data.domain.Pageable;
 import java.util.List;
 import java.util.Optional;
 
+import static com.mb.notificationservice.util.Base64TestUtils.encode;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -59,7 +60,7 @@ class NotificationTemplateServiceTest {
         validRequest.setCode("WELCOME_EMAIL");
         validRequest.setName("Welcome Email");
         validRequest.setSubject("Welcome {{name}}!");
-        validRequest.setBody("Hello {{name}}, welcome to our platform!");
+        validRequest.setBody(encode("Hello {{name}}, welcome to our platform!"));
         validRequest.setDescription("Welcome email template");
         validRequest.setActive(true);
 
