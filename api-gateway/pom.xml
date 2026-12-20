@@ -5,7 +5,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.2.0</version>
+        <version>4.2.1</version>
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
 
@@ -23,12 +23,12 @@
         <org.projectlombok.version>1.18.48</org.projectlombok.version>
         <mockserver-client-java.version>9.4.1</mockserver-client-java.version>
         <opentelemetry-logback-appender-1.0.version>2.34.0-alpha</opentelemetry-logback-appender-1.0.version>
-        <protobuf.version>4.37.0</protobuf.version>
+        <protobuf.version>4.37.1</protobuf.version>
         <logstash-logback-encoder.version>9.0</logstash-logback-encoder.version>
         <!-- Aligns okio version across okhttp 4.x (from mockwebserver) and okhttp 5.x (from opentelemetry-exporter-sender-okhttp).
         Without this, okhttp 5.2.1 fails at runtime with NoSuchMethodError on Okio.socket() because the older okio 3.6.0 (from mockwebserver → okhttp 4.12.0) lacks that method. -->
         <okio.version>3.18.2</okio.version>
-        <spring-cloud.version>2026.0.0</spring-cloud.version>
+        <spring-cloud.version>2026.0.1</spring-cloud.version>
         <testcontainers-bom.version>2.0.5</testcontainers-bom.version>
         <versions-maven-plugin.version>2.26.0</versions-maven-plugin.version>
     </properties>

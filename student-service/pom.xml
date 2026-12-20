@@ -5,7 +5,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.2.0</version>
+        <version>4.2.1</version>
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
 
@@ -20,8 +20,8 @@
         <org.projectlombok.version>1.18.48</org.projectlombok.version>
         <springdoc-openapi-starter-webmvc-ui.version>3.3.0</springdoc-openapi-starter-webmvc-ui.version>
         <opentelemetry-logback-appender-1.0.version>2.34.0-alpha</opentelemetry-logback-appender-1.0.version>
-        <protobuf.version>4.37.0</protobuf.version>
-        <spring-cloud.version>2026.0.0</spring-cloud.version>
+        <protobuf.version>4.37.1</protobuf.version>
+        <spring-cloud.version>2026.0.1</spring-cloud.version>
         <versions-maven-plugin.version>2.26.0</versions-maven-plugin.version>
     </properties>
 
