@@ -36,7 +36,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
@@ -293,8 +293,8 @@ class SseNotificationServiceIntegrationTest {
 
     @SuppressWarnings("unchecked")
     private List<SseEmitter> emittersOf(long forUserId) {
-        Map<String, List<SseEmitter>> emitters = (Map<String, List<SseEmitter>>) ReflectionTestUtils.getField(sseService, "emitters");
-        return Optional.ofNullable(emitters).orElse((Map<String, List<SseEmitter>>) List.of()).getOrDefault(forUserId + ":" + APPLICATION, List.of());
+        Map<String, List<SseEmitter>> emitters = Objects.requireNonNull((Map<String, List<SseEmitter>>) ReflectionTestUtils.getField(sseService, "emitters"));
+        return emitters.getOrDefault(forUserId + ":" + APPLICATION, List.of());
     }
 
     private void awaitCondition(String failureMessage, BooleanSupplier condition) {
