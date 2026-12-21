@@ -44,6 +44,14 @@
         <!--suppress UnresolvedMavenProperty -->
         <registry>${env.CI_REGISTRY}/${env.CI_REGION}/${project.artifactId}</registry>
         <versions-maven-plugin.version>2.26.0</versions-maven-plugin.version>
+        <!-- Test methods use underscore naming (e.g. method_shouldX_whenY); exempt test sources from Sonar S100 -->
+        <sonar.issue.ignore.multicriteria>testNaming</sonar.issue.ignore.multicriteria>
+        <sonar.issue.ignore.multicriteria.testNaming.ruleKey>
+            java:S100
+        </sonar.issue.ignore.multicriteria.testNaming.ruleKey>
+        <sonar.issue.ignore.multicriteria.testNaming.resourceKey>
+            src/test/**/*.java
+        </sonar.issue.ignore.multicriteria.testNaming.resourceKey>
     </properties>
 
     <dependencies>

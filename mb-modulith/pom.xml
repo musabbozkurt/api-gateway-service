@@ -31,6 +31,14 @@
         <spring-boot-testcontainers-floci.version>2.16.1</spring-boot-testcontainers-floci.version>
         <aws-java-sdk-dynamodb.version>1.12.797</aws-java-sdk-dynamodb.version>
         <docker.compose.file>${project.basedir}/docker-compose.yaml</docker.compose.file>
+        <!-- Test methods use underscore naming (e.g. method_shouldX_whenY); exempt test sources from Sonar S100 -->
+        <sonar.issue.ignore.multicriteria>testNaming</sonar.issue.ignore.multicriteria>
+        <sonar.issue.ignore.multicriteria.testNaming.ruleKey>
+            java:S100
+        </sonar.issue.ignore.multicriteria.testNaming.ruleKey>
+        <sonar.issue.ignore.multicriteria.testNaming.resourceKey>
+            src/test/**/*.java
+        </sonar.issue.ignore.multicriteria.testNaming.resourceKey>
     </properties>
 
     <dependencies>

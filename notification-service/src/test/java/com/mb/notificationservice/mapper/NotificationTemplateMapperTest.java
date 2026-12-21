@@ -12,6 +12,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.LocalDateTime;
 import java.time.Month;
 
+import static com.mb.notificationservice.util.Base64TestUtils.encode;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -35,7 +36,7 @@ class NotificationTemplateMapperTest {
         request.setCode("TEST_CODE");
         request.setName("Test Name");
         request.setSubject("Test Subject");
-        request.setBody("Test Body");
+        request.setBody(encode("Test Body"));
         request.setDescription("Test Description");
         request.setActive(true);
 
@@ -56,7 +57,7 @@ class NotificationTemplateMapperTest {
         NotificationTemplateRequest request = new NotificationTemplateRequest();
         request.setChannel(NotificationChannel.SMS);
         request.setCode("TEST_CODE");
-        request.setBody("Test Body");
+        request.setBody(encode("Test Body"));
         request.setActive(false);
 
         NotificationTemplate result = converter.convert(request);
@@ -70,7 +71,7 @@ class NotificationTemplateMapperTest {
         NotificationTemplateRequest request = new NotificationTemplateRequest();
         request.setChannel(NotificationChannel.EMAIL);
         request.setCode("TEST_CODE");
-        request.setBody("Test Body");
+        request.setBody(encode("Test Body"));
         request.setName(null);
         request.setSubject(null);
         request.setDescription(null);
@@ -99,7 +100,7 @@ class NotificationTemplateMapperTest {
         request.setCode("NEW_CODE");
         request.setName("New Name");
         request.setSubject("New Subject");
-        request.setBody("New Body");
+        request.setBody(encode("New Body"));
         request.setDescription("New Description");
         request.setActive(true);
 

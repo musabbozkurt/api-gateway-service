@@ -11,6 +11,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -23,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
@@ -33,6 +35,7 @@ class SseNotificationServiceImplTest {
     @BeforeEach
     void setUp() {
         sseService = new SseNotificationServiceImpl(new ObjectMapper());
+        sseService.setSender(Runnable::run);
     }
 
     @SuppressWarnings("unchecked")
@@ -159,5 +162,113 @@ class SseNotificationServiceImplTest {
         sseService.send(dto);
 
         assertFalse(getEmitters().containsKey("1:my-app"));
+    }
+
+    @Test
+    void send_ShouldNotBlockCaller_WhenDeliveryIsDispatchedToExecutor() throws IOException {
+        // Arrange
+        List<Runnable> queued = new ArrayList<>();
+        sseService.setSender(queued::add);
+        SseEmitter emitter = mock(SseEmitter.class);
+        getEmitters().put("1:my-app", new CopyOnWriteArrayList<>(List.of(emitter)));
+
+        NotificationEventDto dto = new NotificationEventDto();
+        dto.setUserId(1L);
+        dto.setApplications(Set.of("my-app"));
+        dto.setChannel(NotificationChannel.PUSH);
+
+        // Act
+        sseService.send(dto);
+
+        // Assertions
+        assertEquals(1, queued.size());
+        verify(emitter, never()).send(any(SseEmitter.SseEventBuilder.class));
+
+        queued.getFirst().run();
+        verify(emitter).send(any(SseEmitter.SseEventBuilder.class));
+    }
+
+    @Test
+    void sendHeartbeat_ShouldRemoveDeadEmitterAndKeepHealthyOne_WhenHeartbeatRuns() throws IOException {
+        // Arrange
+        SseEmitter healthy = mock(SseEmitter.class);
+        SseEmitter dead = mock(SseEmitter.class);
+        doThrow(new IOException("Operation timed out")).when(dead).send(any(SseEmitter.SseEventBuilder.class));
+        getEmitters().put("1:my-app", new CopyOnWriteArrayList<>(List.of(healthy, dead)));
+
+        // Act
+        sseService.sendHeartbeat();
+
+        // Assertions
+        verify(healthy).send(any(SseEmitter.SseEventBuilder.class));
+        assertEquals(List.of(healthy), getEmitters().get("1:my-app"));
+    }
+
+    @Test
+    void send_ShouldRemoveEmitter_WhenEmitterAlreadyCompleted() throws IOException {
+        // Arrange
+        SseEmitter emitter = mock(SseEmitter.class);
+        doThrow(new IllegalStateException("completed")).when(emitter).send(any(SseEmitter.SseEventBuilder.class));
+        getEmitters().put("1:my-app", new CopyOnWriteArrayList<>(List.of(emitter)));
+
+        NotificationEventDto dto = new NotificationEventDto();
+        dto.setUserId(1L);
+        dto.setApplications(Set.of("my-app"));
+        dto.setChannel(NotificationChannel.PUSH);
+
+        // Act
+        sseService.send(dto);
+
+        // Assertions
+        assertFalse(getEmitters().containsKey("1:my-app"));
+    }
+
+    @Test
+    void subscribe_ShouldUseFiniteTimeout_WhenEmitterIsCreated() {
+        // Arrange
+        // Act
+        SseEmitter emitter = sseService.subscribe(1L, "my-app");
+
+        // Assertions
+        assertEquals(30 * 60 * 1000L, emitter.getTimeout());
+    }
+
+    @Test
+    void sendHeartbeat_ShouldSkipEmitter_WhenPreviousHeartbeatIsStillInFlight() {
+        // Arrange
+        List<Runnable> queued = new ArrayList<>();
+        sseService.setSender(queued::add);
+        SseEmitter emitter = mock(SseEmitter.class);
+        getEmitters().put("1:my-app", new CopyOnWriteArrayList<>(List.of(emitter)));
+
+        // Act
+        sseService.sendHeartbeat();
+        sseService.sendHeartbeat();
+
+        // Assertions
+        assertEquals(1, queued.size());
+
+        queued.getFirst().run();
+        sseService.sendHeartbeat();
+        assertEquals(2, queued.size());
+    }
+
+    @Test
+    void sendHeartbeat_ShouldAllowNextHeartbeat_WhenPreviousHeartbeatFailed() throws IOException {
+        // Arrange
+        List<Runnable> queued = new ArrayList<>();
+        sseService.setSender(queued::add);
+        SseEmitter emitter = mock(SseEmitter.class);
+        doThrow(new IOException("Operation timed out")).when(emitter).send(any(SseEmitter.SseEventBuilder.class));
+        getEmitters().put("1:my-app", new CopyOnWriteArrayList<>(List.of(emitter)));
+
+        // Act
+        sseService.sendHeartbeat();
+        queued.getFirst().run();
+
+        // Assertions
+        assertFalse(getEmitters().containsKey("1:my-app"));
+        sseService.sendHeartbeat();
+        assertEquals(1, queued.size());
     }
 }

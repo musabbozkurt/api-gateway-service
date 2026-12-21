@@ -19,9 +19,11 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.List;
 
+import static com.mb.notificationservice.util.Base64TestUtils.encode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
@@ -61,7 +63,7 @@ class NotificationTemplateControllerTest {
         validRequest.setCode("WELCOME_EMAIL");
         validRequest.setName("Welcome Email");
         validRequest.setSubject("Welcome!");
-        validRequest.setBody("Hello, welcome!");
+        validRequest.setBody(encode("Hello, welcome!"));
         validRequest.setDescription("Welcome email template");
         validRequest.setActive(true);
 
@@ -77,7 +79,7 @@ class NotificationTemplateControllerTest {
 
         mockMvc.perform(post("/api/v1/templates")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(validRequest)))
+                        .content(requestJson()))
                 .andExpect(status().isOk());
 
         verify(notificationTemplateService).create(any(NotificationTemplateRequest.class));
@@ -89,7 +91,7 @@ class NotificationTemplateControllerTest {
 
         mockMvc.perform(post("/api/v1/templates")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(validRequest)))
+                        .content(requestJson()))
                 .andExpect(status().isBadRequest());
 
         verify(notificationTemplateService, never()).create(any());
@@ -101,7 +103,7 @@ class NotificationTemplateControllerTest {
 
         mockMvc.perform(put("/api/v1/templates/1")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(validRequest)))
+                        .content(requestJson()))
                 .andExpect(status().isOk());
 
         verify(notificationTemplateService).update(eq(1L), any(NotificationTemplateRequest.class));
@@ -137,5 +139,11 @@ class NotificationTemplateControllerTest {
                 .andExpect(status().isOk());
 
         verify(notificationTemplateService).delete(1L);
+    }
+
+    private String requestJson() {
+        ObjectNode node = objectMapper.valueToTree(validRequest);
+        node.put("body", encode(validRequest.getBody()));
+        return objectMapper.writeValueAsString(node);
     }
 }
