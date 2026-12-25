@@ -1,0 +1,39 @@
+# Static code analysis with Qodana. Runs on main and manually only, to keep pull request pipelines fast.
+# Requires the QODANA_TOKEN repository secret.
+
+name: Qodana
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+
+concurrency:
+  group: qodana-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  qodana:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      checks: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Qodana Scan
+        uses: JetBrains/qodana-action@v2026.3
+        env:
+          QODANA_TOKEN: ${{ secrets.QODANA_TOKEN }}
+        with:
+          pr-mode: false
+          args: --config,.github/qodana.yaml
+          use-caches: true
+          use-annotations: true
+          upload-result: false
+          push-fixes: 'none'

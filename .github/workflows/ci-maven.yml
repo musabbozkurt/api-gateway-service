@@ -1,14 +1,13 @@
-# This workflow will build a Java project with Maven and cache/restore any dependencies to improve the workflow execution time
-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-java-with-maven
+# Builds and tests only the Maven modules that changed (all modules for manual runs or shared-file changes).
 #
-# Also runs docs/scripts/check-compose-image-updates.sh on every pipeline (read-only, same as the
-# pull_request job in dependency-update.yml). Automated image bumps are applied by
-# dependency-update.yml on schedule; this job reports OUTDATED/FLOATING/ERROR in CI logs.
-
-# This workflow uses actions that GitHub does not certify.
-# They are provided by a third-party and are governed by
-# separate terms of service, privacy policy, and support
-# documentation.
+# Pipeline speed:
+#   - one matrix job instead of a copy-pasted job per module, so modules build in parallel
+#   - change detection compares the whole PR / push range (not just the last commit)
+#   - newer runs on the same PR cancel older ones
+#   - Maven dependency cache, no transfer progress logs (-ntp), job timeouts
+#   - minikube deploy and Docker push run only on main (not on every PR) and in parallel with the tests
+#
+# Also runs docs/scripts/check-compose-image-updates.sh (read-only report, same as dependency-update.yml).
 
 name: Java CI with Maven
 
@@ -19,10 +18,22 @@ on:
   pull_request:
     branches: [ "main" ]
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  JAVA_VERSION: '26'
+  MVN_ARGS: -B -ntp
+
 jobs:
   check_compose_images:
     name: Check docker-compose image versions
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - name: Check Docker Compose image versions
@@ -33,271 +44,73 @@ jobs:
         # ./docs/scripts/check-compose-image-updates.sh --fail-on-outdated
 
   detect_changes:
+    name: Detect changed modules
     runs-on: ubuntu-latest
-    # Skip change detection for workflow_dispatch (manual triggers always build all)
-    if: github.event_name != 'workflow_dispatch'
-    permissions:
-      pull-requests: read
+    timeout-minutes: 5
     outputs:
-      api-gateway: ${{ steps.filter.outputs.api-gateway }}
-      notification-service: ${{ steps.filter.outputs.notification-service }}
-      openai-service: ${{ steps.filter.outputs.openai-service }}
-      payment-service: ${{ steps.filter.outputs.payment-service }}
-      service-registry: ${{ steps.filter.outputs.service-registry }}
-      student-service: ${{ steps.filter.outputs.student-service }}
-      spring-config-server: ${{ steps.filter.outputs.spring-config-server }}
-      swagger-application: ${{ steps.filter.outputs.swagger-application }}
-      kafka-debezium-service: ${{ steps.filter.outputs.kafka-debezium-service }}
-      brokerage-provider: ${{ steps.filter.outputs.brokerage-provider }}
-      stock-exchange-service: ${{ steps.filter.outputs.stock-exchange-service }}
-      inventory-management-service: ${{ steps.filter.outputs.inventory-management-service }}
-      mb-modulith: ${{ steps.filter.outputs.mb-modulith }}
+      modules: ${{ steps.detect.outputs.modules }}
+      api-gateway: ${{ steps.detect.outputs.api-gateway }}
     steps:
       - uses: actions/checkout@v7
         with:
-          # Need at least 2 commits to compare HEAD with its parent
-          fetch-depth: 2
-      - name: Resolve base ref
-        id: base
-        # Resolve HEAD~1 to an actual SHA — dorny/paths-filter cannot use relative refs like HEAD~1 directly
-        run: echo "sha=$(git rev-parse HEAD~1)" >> "$GITHUB_OUTPUT"
-      - uses: dorny/paths-filter@v4
-        id: filter
-        with:
-          # Compare only the latest commit (not the entire PR) to detect which services changed
-          base: ${{ steps.base.outputs.sha }}
-          filters: |
-            api-gateway:
-              - 'api-gateway/**'
-            notification-service:
-              - 'notification-service/**'
-            openai-service:
-              - 'openai-service/**'
-            payment-service:
-              - 'payment-service/**'
-            service-registry:
-              - 'service-registry/**'
-            student-service:
-              - 'student-service/**'
-            spring-config-server:
-              - 'spring-config-server/**'
-            swagger-application:
-              - 'swagger-application/**'
-            kafka-debezium-service:
-              - 'kafka-debezium-service/**'
-            brokerage-provider:
-              - 'brokerage-provider/**'
-            stock-exchange-service:
-              - 'stock-exchange-service/**'
-            inventory-management-service:
-              - 'inventory-management-service/**'
-            mb-modulith:
-              - 'mb-modulith/**'
-
-  build_api_gateway:
-    needs: detect_changes
-    if: always() && (needs.detect_changes.outputs.api-gateway == 'true' || needs.detect_changes.result == 'skipped')
-    runs-on: ubuntu-latest
-    # https://stackoverflow.com/a/70448851
-    permissions: write-all
-
-    steps:
-      - uses: actions/checkout@v7
-      - name: Set up JDK 26
-        uses: actions/setup-java@v5
-        with:
-          java-version: '26'
-          distribution: 'temurin'
-          cache: maven
-
-      - name: Build api-gateway with Maven
-        run: mvn -B package --file api-gateway/pom.xml
-
-      - name: Start minikube
-        uses: medyagh/setup-minikube@master
-        with:
-          driver: docker
-          memory: 4096
-
-      - name: Try the cluster !
-        run: kubectl get pods -A
-
-      # Build on the GitHub runner (fast) then load into minikube.
-      # minikube image build runs inside the VM and re-runs the Dockerfile Maven stages — very slow / appears stuck.
-      - name: Build image and load into minikube
+          fetch-depth: 0
+      - name: Detect changed modules
+        id: detect
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
         run: |
-          docker build --progress=plain -f api-gateway/Dockerfile -t api-gateway:0.0.1-SNAPSHOT .
-          minikube image load api-gateway:0.0.1-SNAPSHOT
-          minikube image ls | grep api-gateway || true
+          # Every top-level folder with a pom.xml is a module, so new modules are picked up automatically
+          all=$(for f in */pom.xml; do dirname "$f"; done)
 
-      - name: Deploy to minikube
-        run: |
-          pwd
-          ls -la
-          kubectl apply -f api-gateway/.helm/templates/k8s-api-gateway-app.yaml
-          kubectl wait --for=condition=ready pod -l app=api-gateway --timeout=300s
+          base=""
+          [ "$EVENT" = "pull_request" ] && base="$PR_BASE"
+          [ "$EVENT" = "push" ] && base="$PUSH_BEFORE"
 
-      - name: Test service URLs
-        run: |
-          minikube service list
-          SERVICE_URL=$(minikube service api-gateway-service --url)
-          HEALTH_URL="$SERVICE_URL/actuator/health"
-          echo "Service URL: $SERVICE_URL"
-          echo "Health URL: $HEALTH_URL"
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            # Manual run, new branch or unknown base: build everything
+            changed="$all"
+          else
+            files=$(git diff --name-only "$base" HEAD)
+            if echo "$files" | grep -qE '^(version-rules\.xml|\.github/workflows/ci-maven\.yml)$'; then
+              changed="$all"
+            else
+              changed=$(echo "$files" | cut -d/ -f1 | sort -u | grep -Fxf <(echo "$all") || true)
+            fi
+          fi
 
-  build_notification_service:
+          echo "Changed modules: ${changed:-none}"
+          echo "modules=$(echo "$changed" | jq -R . | jq -sc 'map(select(length > 0))')" >> "$GITHUB_OUTPUT"
+          echo "api-gateway=$(echo "$changed" | grep -qx 'api-gateway' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.module }}
     needs: detect_changes
-    if: always() && (needs.detect_changes.outputs.notification-service == 'true' || needs.detect_changes.result == 'skipped')
+    if: needs.detect_changes.outputs.modules != '[]'
     runs-on: ubuntu-latest
-    # https://stackoverflow.com/a/70448851
-    permissions: write-all
-
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        module: ${{ fromJSON(needs.detect_changes.outputs.modules) }}
     steps:
       - uses: actions/checkout@v7
-      - name: Set up JDK 26
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
         uses: actions/setup-java@v5
         with:
-          java-version: '26'
+          java-version: ${{ env.JAVA_VERSION }}
           distribution: 'temurin'
           cache: maven
 
-      - name: Build notification-service with Maven
-        run: mvn -B package --file notification-service/pom.xml
+      - name: Build ${{ matrix.module }} with Maven
+        env:
+          LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
+        run: mvn ${{ env.MVN_ARGS }} package --file ${{ matrix.module }}/pom.xml
 
-  build_openai_service:
-    needs: detect_changes
-    if: always() && (needs.detect_changes.outputs.openai-service == 'true' || needs.detect_changes.result == 'skipped')
-    runs-on: ubuntu-latest
-    # https://stackoverflow.com/a/70448851
-    permissions: write-all
-
-    steps:
-      - uses: actions/checkout@v7
-      - name: Set up JDK 26
-        uses: actions/setup-java@v5
-        with:
-          java-version: '26'
-          distribution: 'temurin'
-          cache: maven
-
-      - name: Build openai-service with Maven
-        run: mvn -B package --file openai-service/pom.xml
-
-  build_payment_service:
-    needs: detect_changes
-    if: always() && (needs.detect_changes.outputs.payment-service == 'true' || needs.detect_changes.result == 'skipped')
-    runs-on: ubuntu-latest
-    # https://stackoverflow.com/a/70448851
-    permissions: write-all
-
-    steps:
-      - uses: actions/checkout@v7
-      - name: Set up JDK 26
-        uses: actions/setup-java@v5
-        with:
-          java-version: '26'
-          distribution: 'temurin'
-          cache: maven
-
-      - name: Build payment-service with Maven
-        run: mvn -B package --file payment-service/pom.xml
-
-  build_service_registry:
-    needs: detect_changes
-    if: always() && (needs.detect_changes.outputs.service-registry == 'true' || needs.detect_changes.result == 'skipped')
-    runs-on: ubuntu-latest
-    # https://stackoverflow.com/a/70448851
-    permissions: write-all
-
-    steps:
-      - uses: actions/checkout@v7
-      - name: Set up JDK 26
-        uses: actions/setup-java@v5
-        with:
-          java-version: '26'
-          distribution: 'temurin'
-          cache: maven
-
-      - name: Build service-registry with Maven
-        run: mvn -B package --file service-registry/pom.xml
-
-  build_student_service:
-    needs: detect_changes
-    if: always() && (needs.detect_changes.outputs.student-service == 'true' || needs.detect_changes.result == 'skipped')
-    runs-on: ubuntu-latest
-    # https://stackoverflow.com/a/70448851
-    permissions: write-all
-
-    steps:
-      - uses: actions/checkout@v7
-      - name: Set up JDK 26
-        uses: actions/setup-java@v5
-        with:
-          java-version: '26'
-          distribution: 'temurin'
-          cache: maven
-
-      - name: Build student-service with Maven
-        run: mvn -B package --file student-service/pom.xml
-
-  build_spring_config_server:
-    needs: detect_changes
-    if: always() && (needs.detect_changes.outputs.spring-config-server == 'true' || needs.detect_changes.result == 'skipped')
-    runs-on: ubuntu-latest
-    # https://stackoverflow.com/a/70448851
-    permissions: write-all
-
-    steps:
-      - uses: actions/checkout@v7
-      - name: Set up JDK 26
-        uses: actions/setup-java@v5
-        with:
-          java-version: '26'
-          distribution: 'temurin'
-          cache: maven
-
-      - name: Build spring-config-server with Maven
-        run: mvn -B package --file spring-config-server/pom.xml
-
-  build_swagger_application:
-    needs: detect_changes
-    if: always() && (needs.detect_changes.outputs.swagger-application == 'true' || needs.detect_changes.result == 'skipped')
-    runs-on: ubuntu-latest
-    # https://stackoverflow.com/a/70448851
-    permissions: write-all
-
-    steps:
-      - uses: actions/checkout@v7
-      - name: Set up JDK 26
-        uses: actions/setup-java@v5
-        with:
-          java-version: '26'
-          distribution: 'temurin'
-          cache: maven
-
-      - name: Build swagger-application with Maven
-        run: mvn -B package --file swagger-application/pom.xml
-
-  build_kafka_debezium_service:
-    needs: detect_changes
-    if: always() && (needs.detect_changes.outputs.kafka-debezium-service == 'true' || needs.detect_changes.result == 'skipped')
-    runs-on: ubuntu-latest
-    permissions: write-all
-
-    steps:
-      - uses: actions/checkout@v7
-      - name: Set up JDK 26
-        uses: actions/setup-java@v5
-        with:
-          java-version: '26'
-          distribution: 'temurin'
-          cache: maven
-
-      - name: Build kafka-debezium-service with Maven
-        run: mvn -B package --file kafka-debezium-service/pom.xml
-
-      # Build from project root so the Dockerfile can access version-rules.xml (referenced by versions-maven-plugin)
+      # Built from the repository root so the Dockerfile can access version-rules.xml (used by versions-maven-plugin)
       - name: Build and Push Docker Image
+        if: matrix.module == 'kafka-debezium-service' && github.event_name == 'push'
         uses: mr-smithers-excellent/docker-build-push@v6
         with:
           image: musabbozkurt/github-projects
@@ -308,87 +121,56 @@ jobs:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
 
-  build_brokerage_provider:
+  # Runs in parallel with the build matrix; tests are already covered there, so Maven skips them here.
+  deploy_api_gateway_minikube:
+    name: Deploy api-gateway to minikube
     needs: detect_changes
-    if: always() && (needs.detect_changes.outputs.brokerage-provider == 'true' || needs.detect_changes.result == 'skipped')
+    if: needs.detect_changes.outputs.api-gateway == 'true' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    permissions: write-all
-
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - name: Set up JDK 26
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
         uses: actions/setup-java@v5
         with:
-          java-version: '26'
+          java-version: ${{ env.JAVA_VERSION }}
           distribution: 'temurin'
           cache: maven
 
-      - name: Build brokerage-provider with Maven
-        run: mvn -B package --file brokerage-provider/pom.xml
+      - name: Package api-gateway (tests run in the build job)
+        run: mvn ${{ env.MVN_ARGS }} -DskipTests package --file api-gateway/pom.xml
 
-  build_stock_exchange_service:
-    needs: detect_changes
-    if: always() && (needs.detect_changes.outputs.stock-exchange-service == 'true' || needs.detect_changes.result == 'skipped')
-    runs-on: ubuntu-latest
-    permissions: write-all
-
-    steps:
-      - uses: actions/checkout@v7
-      - name: Set up JDK 26
-        uses: actions/setup-java@v5
+      - name: Start minikube
+        uses: medyagh/setup-minikube@master
         with:
-          java-version: '26'
-          distribution: 'temurin'
-          cache: maven
+          driver: docker
+          memory: 4096
 
-      - name: Build stock-exchange-service with Maven
-        run: mvn -B package --file stock-exchange-service/pom.xml
+      # Build on the GitHub runner (fast) then load into minikube.
+      # minikube image build runs inside the VM and re-runs the Dockerfile Maven stages — very slow / appears stuck.
+      - name: Build image and load into minikube
+        run: |
+          docker build --progress=plain -f api-gateway/Dockerfile -t api-gateway:0.0.1-SNAPSHOT .
+          minikube image load api-gateway:0.0.1-SNAPSHOT
 
-  build_inventory_management_service:
-    needs: detect_changes
-    if: always() && (needs.detect_changes.outputs.inventory-management-service == 'true' || needs.detect_changes.result == 'skipped')
-    runs-on: ubuntu-latest
-    permissions: write-all
+      - name: Deploy to minikube
+        run: |
+          kubectl apply -f api-gateway/.helm/templates/k8s-api-gateway-app.yaml
+          kubectl wait --for=condition=ready pod -l app=api-gateway --timeout=300s
 
-    steps:
-      - uses: actions/checkout@v7
-      - name: Set up JDK 26
-        uses: actions/setup-java@v5
-        with:
-          java-version: '26'
-          distribution: 'temurin'
-          cache: maven
-
-      - name: Build inventory-management-service with Maven
-        run: mvn -B package --file inventory-management-service/pom.xml
-
-  build_mb_modulith:
-    needs: detect_changes
-    if: always() && (needs.detect_changes.outputs.mb-modulith == 'true' || needs.detect_changes.result == 'skipped')
-    runs-on: ubuntu-latest
-    permissions: write-all
-
-    steps:
-      - uses: actions/checkout@v7
-      - name: Set up JDK 26
-        uses: actions/setup-java@v5
-        with:
-          java-version: '26'
-          distribution: 'temurin'
-          cache: maven
-
-      - name: Build mb-modulith with Maven
-        env:
-          LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
-        run: mvn -B package --file mb-modulith/pom.xml
+      - name: Test service URLs
+        run: |
+          minikube service list
+          SERVICE_URL=$(minikube service api-gateway-service --url)
+          echo "Service URL: $SERVICE_URL"
+          echo "Health URL: $SERVICE_URL/actuator/health"
 
   success-job:
     runs-on: ubuntu-latest
     if: ${{ always() && needs.check_compose_images.result == 'success' && !contains(join(needs.*.result, ','), 'failure') && !contains(join(needs.*.result, ','), 'cancelled') }}
-    needs: [ check_compose_images, build_api_gateway, build_notification_service, build_openai_service, build_payment_service, build_service_registry, build_student_service, build_spring_config_server, build_swagger_application, build_kafka_debezium_service, build_brokerage_provider, build_stock_exchange_service, build_inventory_management_service, build_mb_modulith ]
+    needs: [ check_compose_images, detect_changes, build, deploy_api_gateway_minikube ]
     steps:
       - name: Build is Succeeded
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: |
-          echo "$NEEDS"
+        run: echo "$NEEDS"
