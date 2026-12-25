@@ -1,0 +1,19 @@
+#################################################################################
+#              WARNING: Do not store sensitive information in this file,        #
+#               as its contents will be included in the Qodana report.          #
+#################################################################################
+version: "1.0"
+
+profile:
+  name: qodana.starter
+
+projectJDK: "26" # Applied in CI/CD pipeline
+
+# Build output and docs are not analysed
+exclude:
+  - name: All
+    paths:
+      - docs
+      - "**/target"
+
+linter: jetbrains/qodana-jvm-community:2026.3

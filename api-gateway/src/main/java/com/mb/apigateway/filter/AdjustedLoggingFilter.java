@@ -26,6 +26,7 @@ import java.util.stream.Stream;
 import static com.mb.apigateway.constant.GatewayServiceConstants.API;
 import static com.mb.apigateway.constant.GatewayServiceConstants.CLIENT_ID;
 import static com.mb.apigateway.constant.GatewayServiceConstants.DEVICE_INFO_HEADER;
+import static com.mb.apigateway.constant.GatewayServiceConstants.IDEMPOTENCY_KEY_HEADER;
 import static com.mb.apigateway.constant.GatewayServiceConstants.MDC_CONTEXT;
 import static com.mb.apigateway.constant.GatewayServiceConstants.PAGE_URL_HEADER;
 import static com.mb.apigateway.constant.GatewayServiceConstants.SESSION_ID;
@@ -125,6 +126,11 @@ public class AdjustedLoggingFilter implements GlobalFilter, Ordered {
         String pageUrlHeader = exchange.getRequest().getHeaders().getFirst(PAGE_URL_HEADER);
         if (StringUtils.isNotBlank(pageUrlHeader)) {
             MDC.put(PAGE_URL_HEADER, pageUrlHeader);
+        }
+
+        String idempotencyKey = exchange.getRequest().getHeaders().getFirst(IDEMPOTENCY_KEY_HEADER);
+        if (StringUtils.isNotBlank(idempotencyKey)) {
+            MDC.put(IDEMPOTENCY_KEY_HEADER, idempotencyKey);
         }
 
         String userAgent = exchange.getRequest().getHeaders().getFirst(USER_AGENT_HEADER);
