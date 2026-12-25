@@ -19,6 +19,8 @@ public final class GatewayServiceConstants {
     public static final String FORWARDED_FOR_HEADER = "X-Forwarded-For";
     public static final String PAGE_URL_HEADER = "X-Page-Url";
     public static final String USER_AGENT_HEADER = "User-Agent";
+    public static final String IDEMPOTENCY_KEY_HEADER = "X-Idempotency-Key";
+    public static final String IDEMPOTENCY_REDIS_KEY_PREFIX = "api-gateway:idempotency:";
     public static final String USER_ACTIVITY_LOGGER = "USER_ACTIVITY";
     public static final String USER_ACTIVITY_EVENT_TYPE = "USER_ACTIVITY_EVENT";
 

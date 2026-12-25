@@ -15,6 +15,8 @@ limiting, request/response logging, and aggregated Swagger documentation.
 - **Configurable Security** — Permitted paths externalized to `application.yml` via
   `gateway-service.security.permitted-paths` (no code changes needed to allow new endpoints)
 - **Rate Limiting** — Redis-backed `RequestRateLimiter` filter (40 requests/sec replenish, 80 burst capacity)
+- **Idempotency** — Duplicate `POST`/`PUT`/`PATCH`/`DELETE` requests with the same `X-Idempotency-Key` are rejected
+  with `409` (see [Idempotency](#idempotency))
 - **Google reCAPTCHA** — AOP-based captcha validation with `@RequiresCaptcha` annotation
 - **Request/Response Logging** — Global filters for logging request and response bodies with configurable max body size
 - **HTTP Request Smuggling Prevention** — Dedicated filter to block smuggling attacks
@@ -29,7 +31,7 @@ limiting, request/response logging, and aggregated Swagger documentation.
 
 - Java 26, Spring Boot 4.0, Spring Cloud Gateway
 - Spring WebFlux (reactive)
-- Redis (rate limiting)
+- Redis (rate limiting, idempotency keys)
 - Spring Cloud Eureka Client
 - SpringDoc OpenAPI (aggregated Swagger UI)
 - Micrometer Tracing (Brave) + OpenTelemetry (OTLP)
@@ -42,6 +44,7 @@ limiting, request/response logging, and aggregated Swagger documentation.
 | `server.port`                                                | `8080`                                               | Gateway port                                                |
 | `spring.data.redis.host`                                     | `localhost`                                          | Redis host (env: `REDIS_HOST`)                              |
 | `spring.data.redis.port`                                     | `6379`                                               | Redis port (env: `REDIS_PORT`)                              |
+| `idempotency.enabled`                                        | `true`                                               | Enables the `X-Idempotency-Key` duplicate check             |
 | `gateway-service.security.permitted-paths`                   | *(see application.yml)*                              | Paths accessible without authentication                     |
 | `gateway-service.security.stock-exchange-auth-path-prefixes` | `/stock-exchange/`, `/inventory/`                    | Paths routed to stock-exchange-service token introspection  |
 | `gateway-service.client-id`                                  | `api-gateway-client`                                 | OAuth2 client ID (env: `CLIENT_ID`)                         |
@@ -73,6 +76,8 @@ limiting, request/response logging, and aggregated Swagger documentation.
       (`STARTED` / `COMPLETED` / `FAILED` / `CANCELLED`).
     - Logging filters (`LoggingFilter`, `AdjustedLoggingFilter`, `GatewayGlobalFilters`) populate MDC and
       `ContextHolder`, log request/response details, and clear context after the response.
+    - `IdempotencyFilter` (`HIGHEST_PRECEDENCE + 5`) rejects duplicate write requests that carry the same
+      `X-Idempotency-Key` (see [Idempotency](#idempotency)).
     - `ResponseBodyCacheFilter` decorates non-streaming responses to inspect response bodies for configured error
       markers.
 6. **Default Route Filters** — `StripPrefix=1`, `CacheRequestBody`, and Redis-backed `RequestRateLimiter` are applied.
@@ -107,7 +112,11 @@ flowchart TD
     M --> N
     N --> N1[Populate MDC and ContextHolder]
     N1 --> N2[Log request method, URI, body]
-    N2 --> O[ResponseBodyCacheFilter + GatewayGlobalFilters]
+    N2 --> N3{Write method with<br/>X-Idempotency-Key?}
+    N3 -->|No| O
+    N3 -->|Yes| N4{Claim key in Redis<br/>SET NX}
+    N4 -->|Already exists| N5[409 DUPLICATE_REQUEST]
+    N4 -->|Claimed or Redis down| O[ResponseBodyCacheFilter + GatewayGlobalFilters]
     O --> P[Default filters<br/>StripPrefix + CacheRequestBody + RateLimiter]
     P --> Q[Route to downstream service]
     Q --> R{Authenticated request?}
@@ -237,10 +246,15 @@ flowchart TD
                 │  ├─ doOnError: log with context                │
                 │  └─ After response: log if status is error     │
                 │                                                │
-                │  [8.4] ResponseBodyCacheFilter +               │
+                │  [8.4] IdempotencyFilter (HIGHEST_PRECEDENCE+5)│
+                │  ├─ POST/PUT/PATCH/DELETE + X-Idempotency-Key  │
+                │  ├─ Redis SET NX already exists → 409          │
+                │  └─ 2xx/3xx keeps key; else key is released    │
+                │                                                │
+                │  [8.5] ResponseBodyCacheFilter +               │
                 │        GatewayGlobalFilters                    │
                 │                                                │
-                │  [8.5] Default filters                         │
+                │  [8.6] Default filters                         │
                 │  ├─ StripPrefix=1                              │
                 │  ├─ CacheRequestBody                           │
                 │  └─ RequestRateLimiter                         │
@@ -270,6 +284,79 @@ flowchart TD
                          │   Response    │
                          └───────────────┘
 ```
+
+## Idempotency
+
+Idempotency means that sending the same write request twice has the same effect as sending it once. It protects against
+double clicks, client retries and network re-sends. It lives only in the gateway (`IdempotencyFilter`); downstream
+services are not changed.
+
+### How a client uses it
+
+Add a unique `X-Idempotency-Key` header (for example a UUID) to every `POST`, `PUT`, `PATCH` or `DELETE` request that
+must not run twice. Generate the value once per user action and **reuse it when retrying** that action.
+
+```bash
+curl -X POST https://<gateway>/orders-service/items \
+  -H "Authorization: Bearer <token>" \
+  -H "X-Idempotency-Key: 3f1c2a9e-7b1d-4c55-9a52-0d3f6f7a1b11" \
+  -H "Content-Type: application/json" \
+  -d '{ ... }'
+```
+
+Requests without the header are **not** protected and behave exactly as before.
+
+### What the gateway does
+
+| Situation                                                                         | Result                                      |
+|-----------------------------------------------------------------------------------|---------------------------------------------|
+| No header, `GET`/`HEAD`/`OPTIONS`, or anonymous request                           | Passes through untouched                    |
+| First request with this key                                                       | Forwarded, key is locked                    |
+| Same key again while the first request is still running                           | `409`, service is not called                |
+| Same key again after the first request succeeded (`2xx`/`3xx`)                    | `409`, service is not called (for 24 hours) |
+| Same key again after the first request failed (`4xx`/`5xx`, error, client cancel) | Forwarded again, retry is allowed           |
+| Redis is slow (over 200 ms) or down                                               | Forwarded (the filter never blocks traffic) |
+
+```
+Request with X-Idempotency-Key
+        │
+        ▼
+ Claim key in Redis (SET NX) ── already exists ──► 409 DUPLICATE_REQUEST
+        │ claimed
+        ▼
+ Forward to downstream service
+        │
+        ├── 2xx / 3xx ──► keep key for 24h (later duplicates get 409)
+        └── otherwise ──► delete key (client may retry)
+```
+
+Duplicate response body:
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "DUPLICATE_REQUEST",
+    "message": "This request was already received and is being or has been processed. Please do not send it again."
+  }
+}
+```
+
+### Details
+
+- **Key scope:** the Redis key (`api-gateway:idempotency:<sha256>`) hashes `client_id`, `userId`, HTTP method, path,
+  query string and the header value. Another user, endpoint or query string is a different key. The request body is not
+  part of the key. Only the hash is stored.
+- **Timings:** locked for 10 minutes while the request runs, kept for 24 hours after a success. Redis calls time out
+  after 200 ms and a Redis error is only logged.
+- **Order:** runs after `AuthenticationFilter`, so denied requests never claim a key.
+- **Logging:** the header value is added to the MDC as `X-Idempotency-Key` and logged on rejected duplicates.
+- **Switch off:** set `idempotency.enabled=false`.
+
+### Limits
+
+Protects against duplicates but is not exactly-once. If a service finishes the work but the response is lost, a retry
+with the same key gets `409` until the key expires. A request running longer than 10 minutes loses its lock.
 
 ## Routes
 
