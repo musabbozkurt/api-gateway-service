@@ -3,6 +3,8 @@
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$REPO_ROOT" || exit 1
 
+source "$REPO_ROOT/docs/scripts/maven-env.sh"
+
 # Maksimum aynı anda çalışacak proje sayısı (İşlemci çekirdek sayınıza göre ayarlayın)
 MAX_JOBS=10
 
@@ -15,11 +17,12 @@ run_parallel() {
     # Alt klasöre geç, çalıştır ve çıktıları klasör adıyla sessizce logla
     # (Hata durumunda terminale basılacak)
     cd "$dir"
-    if ./mvnw clean install > build.log 2>&1; then
+    if mvn_quiet clean install > build.log; then
         echo "[BAŞARILI] $dir başarıyla tamamlandı."
         rm build.log
     else
         echo "[HATA] $dir derlemesi başarısız oldu! Detaylar için: ${dir}build.log"
+        grep -m3 '^\[ERROR\]' build.log | sed 's|^|    |'
     fi
     cd ..
 }
