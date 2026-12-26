@@ -7,7 +7,7 @@ version: "1.0"
 profile:
   name: qodana.starter
 
-projectJDK: "26" # Applied in CI/CD pipeline
+projectJDK: "27" # Applied in CI/CD pipeline
 
 # Build output and docs are not analysed
 exclude:

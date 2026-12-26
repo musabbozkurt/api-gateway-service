@@ -26,7 +26,6 @@ permissions:
   contents: read
 
 env:
-  JAVA_VERSION: '26'
   MVN_ARGS: -B -ntp
 
 jobs:
@@ -73,7 +72,7 @@ jobs:
             changed="$all"
           else
             files=$(git diff --name-only "$base" HEAD)
-            if echo "$files" | grep -qE '^(version-rules\.xml|\.github/workflows/ci-maven\.yml)$'; then
+            if echo "$files" | grep -qE '^(version-rules\.xml|\.java-version|\.github/workflows/ci-maven\.yml)$'; then
               changed="$all"
             else
               changed=$(echo "$files" | cut -d/ -f1 | sort -u | grep -Fxf <(echo "$all") || true)
@@ -96,10 +95,10 @@ jobs:
         module: ${{ fromJSON(needs.detect_changes.outputs.modules) }}
     steps:
       - uses: actions/checkout@v7
-      - name: Set up JDK ${{ env.JAVA_VERSION }}
+      - name: Set up JDK
         uses: actions/setup-java@v5
         with:
-          java-version: ${{ env.JAVA_VERSION }}
+          java-version-file: .java-version
           distribution: 'temurin'
           cache: maven
 
@@ -130,10 +129,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - name: Set up JDK ${{ env.JAVA_VERSION }}
+      - name: Set up JDK
         uses: actions/setup-java@v5
         with:
-          java-version: ${{ env.JAVA_VERSION }}
+          java-version-file: .java-version
           distribution: 'temurin'
           cache: maven
 

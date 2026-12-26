@@ -12,7 +12,7 @@ echo "PROJECT_ROOT: $PROJECT_ROOT"
 
 echo "Current JAVA_HOME: $JAVA_HOME"
 
-JAVA_HOME=$(/usr/libexec/java_home -v 26)
+JAVA_HOME=$(/usr/libexec/java_home -v "$(tr -d '[:space:]' < "$PROJECT_ROOT/../.java-version")")
 export JAVA_HOME
 echo "Current JAVA_HOME after export: $JAVA_HOME"
 

@@ -6,7 +6,7 @@ based schedulers.
 
 ## Prerequisites
 
-- `Java 26`, `Maven` (or `./mvnw`)
+- `Java`, `Maven` (or `./mvnw`)
 - `Docker`
 - `LocalStack` and `MinIO` are defined in [docker-compose.yaml](../../docker-compose.yaml). Spring Boot Docker Compose
   support starts them with `./mvnw spring-boot:run`, or start them manually: `docker compose up -d`

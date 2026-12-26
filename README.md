@@ -224,12 +224,23 @@ git clone --depth 1 --filter=blob:none --sparse https://github.com/musabbozkurt/
 
 ---
 
+### Versions (single sources)
+
+- **Java:** [`.java-version`](.java-version) drives CI (`setup-java`) and the build scripts. When upgrading Java, also
+  update `java.version` in each `pom.xml` and the `maven:...-temurin-<version>-...` image tag and `JAVA_HOME` path in
+  each `Dockerfile`.
+- **Spring Boot / Spring Cloud:** defined only in each module's `pom.xml` (kept current by `versions-maven-plugin`).
+  READMEs intentionally do not repeat version numbers.
+
+---
+
 ### Prerequisites
 
 - Followings should be installed and links for how to install them
   ####
-    * Java 26 or higher [How to install Java](https://java.com/en/download/help/download_options.html)
-        * Set `JAVA_HOME` to 26 -> `export JAVA_HOME=$(/usr/libexec/java_home -v 26)`
+    * Java (version in [ `.java-version`](.java-version))
+        * [How to install Java](https://java.com/en/download/help/download_options.html)
+        * Set `JAVA_HOME` -> `export JAVA_HOME=$(/usr/libexec/java_home -v "$(cat .java-version)")`
     * Maven [How to install Maven](https://maven.apache.org/install.html)
     * Docker [How to install Docker](https://docs.docker.com/get-docker)
     * [Postman](https://www.postman.com/downloads/) can be installed (OPTIONAL),

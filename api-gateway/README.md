@@ -29,7 +29,7 @@ limiting, request/response logging, and aggregated Swagger documentation.
 
 ## Tech Stack
 
-- Java 26, Spring Boot 4.0, Spring Cloud Gateway
+- Java, Spring Boot, Spring Cloud Gateway (versions: see `pom.xml`)
 - Spring WebFlux (reactive)
 - Redis (rate limiting, idempotency keys)
 - Spring Cloud Eureka Client

@@ -17,7 +17,7 @@ real-time.
 
 ## Tech Stack
 
-- Java 26, Spring Boot 4.0
+- Java, Spring Boot (versions: see `pom.xml`)
 - Spring Cloud Config Server
 - Spring Cloud Bus + Kafka
 - H2 (in-memory database) + Flyway
