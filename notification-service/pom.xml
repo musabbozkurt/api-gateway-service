@@ -16,7 +16,7 @@
     <description>notification-service</description>
 
     <properties>
-        <java.version>26</java.version>
+        <java.version>27</java.version>
         <org.projectlombok.version>1.18.48</org.projectlombok.version>
         <org.mapstruct.version>1.7.0</org.mapstruct.version>
         <springdoc-openapi-starter-webmvc-ui.version>3.3.1</springdoc-openapi-starter-webmvc-ui.version>

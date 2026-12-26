@@ -6,7 +6,7 @@
 # Modules: Spring Boot, JPA/JDBC, Netty/Redis, RabbitMQ/Kafka, Actuator/Micrometer (jdk.jfr, jdk.management),
 # JWT/TLS (jdk.crypto.ec, java.security.*), java.compiler (javax.lang.model.SourceVersion),
 # jdk.net + java.net.http (Spring RestClient / Apache HttpClient inside Docker).
-FROM maven:4.0.0-rc-5-eclipse-temurin-26-noble AS jre
+FROM maven:4.0.0-rc-7-eclipse-temurin-27-resolute AS jre
 RUN "$JAVA_HOME"/bin/jlink \
          --add-modules jdk.unsupported,java.base,java.sql,java.naming,java.desktop,java.management,java.security.jgss,java.instrument,java.compiler,java.net.http,java.xml,java.logging,java.transaction.xa,java.security.sasl,jdk.crypto.ec,jdk.management,jdk.net,jdk.jfr \
          --strip-java-debug-attributes \
@@ -20,7 +20,7 @@ RUN "$JAVA_HOME"/bin/jlink \
 RUN find /mbjavaruntime -name '*.so' -exec strip --strip-unneeded {} + 2>/dev/null || true
 
 # Stage 2: Build the application
-FROM maven:4.0.0-rc-5-eclipse-temurin-26-noble AS build
+FROM maven:4.0.0-rc-7-eclipse-temurin-27-resolute AS build
 
 # Set the working directory
 WORKDIR /app
@@ -46,7 +46,7 @@ RUN groupadd --system --gid 1001 app \
     && mkdir /app \
     && chown app:app /app
 
-ENV JAVA_HOME=/home/java/jdk26
+ENV JAVA_HOME=/home/java/jdk27
 ENV PATH=$JAVA_HOME/bin:$PATH
 
 # Set the working directory for the final image
@@ -60,6 +60,6 @@ COPY --from=build --chown=app:app /app/student-service/target/*.jar app.jar
 
 USER app
 
-# --enable-native-access=ALL-UNNAMED: allows libraries to access native code without warnings on Java 26
+# --enable-native-access=ALL-UNNAMED: allows libraries to access native code without warnings
 # --sun-misc-unsafe-memory-access=allow: suppresses sun.misc.Unsafe deprecation warnings from protobuf-java (UnsafeUtil)
 ENTRYPOINT ["java", "--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow", "-jar", "app.jar"]

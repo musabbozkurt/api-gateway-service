@@ -1,7 +1,8 @@
 ### Prerequisites
 
 - Docker should be installed
-- Java 26 should be installed --> `export JAVA_HOME=$(/usr/libexec/java_home -v 26)`
+- Java (see `.java-version` in the repo root) should be installed -->
+  `export JAVA_HOME=$(/usr/libexec/java_home -v "$(cat ../.java-version)")`
 - Oracle Container Registry (OPTIONAL)
     - Create account: https://container-registry.oracle.com/
     - Generate `Auth Token`, copy the token, and update `ORACLE_AUTH_TOKEN` and update `ORACLE_USERNAME_OR_EMAIL`

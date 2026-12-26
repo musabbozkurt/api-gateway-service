@@ -197,7 +197,7 @@ notification_schema.device_token
 
 ### Prerequisites
 
-- Java 26+
+- Java (version: see `pom.xml`)
 - PostgreSQL
 - Apache Kafka
 - Maven (wrapper included)

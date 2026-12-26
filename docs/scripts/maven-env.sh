@@ -1,21 +1,24 @@
 #!/bin/bash
 # Shared by the build scripts. Source it: `source "$(dirname "$0")/maven-env.sh"`
-#  - selects Java 26 (the modules compile with release 26; an older JAVA_HOME fails with "release version 26 not supported")
+#  - selects the Java version from the repo-root .java-version file (single source of truth for Java; an older JAVA_HOME fails with "release version N not supported")
 #  - silences JDK native-access / Unsafe / final-field warnings printed by the Maven wrapper itself
 
-use_java_26() {
+JAVA_VERSION="$(tr -d '[:space:]' < "$(dirname "${BASH_SOURCE[0]}")/../../.java-version")"
+export JAVA_VERSION
+
+use_java() {
   if [ -f "$HOME/.sdkman/bin/sdkman-init.sh" ]; then
     source "$HOME/.sdkman/bin/sdkman-init.sh"
-    sdk use java 26.0.0-open 2>/dev/null && return
+    sdk use java "${JAVA_VERSION}.0.0-open" >/dev/null 2>&1 && return
   fi
 
-  if [ -n "$JAVA_HOME" ] && "$JAVA_HOME/bin/java" -version 2>&1 | grep -q '"26'; then
+  if [ -n "$JAVA_HOME" ] && "$JAVA_HOME/bin/java" -version 2>&1 | grep -q "\"${JAVA_VERSION}"; then
     return
   fi
 
   local jh
   if command -v /usr/libexec/java_home &>/dev/null; then
-    jh=$(/usr/libexec/java_home -v 26 2>/dev/null)
+    jh=$(/usr/libexec/java_home -v "$JAVA_VERSION" 2>/dev/null)
     if [ -n "$jh" ] && [ -d "$jh" ]; then
       export JAVA_HOME="$jh"
       return
@@ -23,25 +26,25 @@ use_java_26() {
   fi
 
   for candidate in \
-    "/usr/lib/jvm/java-26"* \
-    "/usr/lib/jvm/jdk-26"* \
-    "/c/Program Files/Java/jdk-26"* \
-    "/c/Program Files/Eclipse Adoptium/jdk-26"*; do
+    "/usr/lib/jvm/java-${JAVA_VERSION}"* \
+    "/usr/lib/jvm/jdk-${JAVA_VERSION}"* \
+    "/c/Program Files/Java/jdk-${JAVA_VERSION}"* \
+    "/c/Program Files/Eclipse Adoptium/jdk-${JAVA_VERSION}"*; do
     if [ -d "$candidate" ]; then
       export JAVA_HOME="$candidate"
       return
     fi
   done
 
-  if java -version 2>&1 | grep -q '"26'; then
+  if java -version 2>&1 | grep -q "\"${JAVA_VERSION}"; then
     return
   fi
 
-  echo "Java 26 not found. Please install it or set JAVA_HOME." >&2
+  echo "Java ${JAVA_VERSION} not found. Please install it or set JAVA_HOME." >&2
   exit 1
 }
 
-use_java_26
+use_java
 
 export MAVEN_OPTS="--enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow --enable-final-field-mutation=ALL-UNNAMED ${MAVEN_OPTS}"
 

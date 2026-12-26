@@ -54,10 +54,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Set up JDK 26
+      - name: Set up JDK
         uses: actions/setup-java@v5
         with:
-          java-version: '26'
+          java-version-file: .java-version
           distribution: 'temurin'
           cache: maven
 
@@ -125,10 +125,10 @@ jobs:
           ref: ${{ steps.update-base.outputs.checkout_ref }}
           token: ${{ steps.generate-token.outputs.token }}
 
-      - name: Set up JDK 26
+      - name: Set up JDK
         uses: actions/setup-java@v5
         with:
-          java-version: '26'
+          java-version-file: .java-version
           distribution: 'temurin'
           cache: maven
 

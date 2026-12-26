@@ -28,7 +28,7 @@ persistence.
 
 ## Tech Stack
 
-- Java 26, Spring Boot 4.0, Spring WebMVC, Spring Security
+- Java, Spring Boot, Spring WebMVC, Spring Security (versions: see `pom.xml`)
 - Spring Data JPA + PostgreSQL + Flyway + Hibernate Envers
 - Spring Data Redis + Jedis, JJWT
 - Spring Cloud Stream + Kafka

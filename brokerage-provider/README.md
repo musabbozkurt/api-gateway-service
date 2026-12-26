@@ -20,7 +20,7 @@ auditing.
 
 ## Tech Stack
 
-- Java 26, Spring Boot 4.0, Spring WebFlux
+- Java, Spring Boot, Spring WebFlux (versions: see `pom.xml`)
 - Spring Data JPA + PostgreSQL + Flyway + Hibernate Envers
 - Spring Kafka, MapStruct, Lombok
 - OpenTelemetry, Micrometer, Prometheus

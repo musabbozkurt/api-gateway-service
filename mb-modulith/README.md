@@ -6,7 +6,7 @@ the [api-gateway-service](../README.md) monorepo.
 
 ## Prerequisites
 
-- Java 26 and Maven (or use `./mvnw`) for local runs
+- Java and Maven (or use `./mvnw`) for local runs
 - Docker for infrastructure and optional containerized app
 
 ## Run locally

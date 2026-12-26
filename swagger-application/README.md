@@ -31,7 +31,7 @@ lists it as "Gitlab Service"). Gateway route: `/gitlab/**` → `swagger-applicat
 
 ## Tech Stack
 
-- Java 26, Spring Boot 4.0
+- Java, Spring Boot (versions: see `pom.xml`)
 - Spring Cloud Stream + RabbitMQ + Kafka
 - Spring Cloud OpenFeign (Gitlab client)
 - Spring Cloud Config Client + Bus
