@@ -19,7 +19,7 @@
         <spring-modulith.version>2.2.0</spring-modulith.version>
         <spring-cloud.version>2026.0.1</spring-cloud.version>
         <springdoc-openapi-starter-webmvc-ui.version>3.3.1</springdoc-openapi-starter-webmvc-ui.version>
-        <org.mapstruct.version>1.7.0.RC1</org.mapstruct.version>
+        <org.mapstruct.version>1.7.0</org.mapstruct.version>
         <querydsl-apt.version>5.1.0</querydsl-apt.version>
         <testcontainers-bom.version>2.0.5</testcontainers-bom.version>
         <jjwt.version>0.13.0</jjwt.version>

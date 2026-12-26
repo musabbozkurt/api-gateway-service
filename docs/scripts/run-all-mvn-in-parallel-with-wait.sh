@@ -3,6 +3,8 @@
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$REPO_ROOT" || exit 1
 
+source "$REPO_ROOT/docs/scripts/maven-env.sh"
+
 # Maximum number of concurrent jobs
 MAX_JOBS=10
 
@@ -27,11 +29,12 @@ for dir in */; do
             # Run in subshell so 'cd' doesn't affect the main script
             cd "$dir" || exit
             echo "[STARTED] Compiling $dir..."
-            if ./mvnw clean install > build.log 2>&1; then
+            if mvn_quiet clean install > build.log; then
                 echo "[SUCCESS] $dir completed."
                 rm build.log
             else
                 echo "[ERROR] $dir failed. See ${dir}build.log"
+                grep -m3 '^\[ERROR\]' build.log | sed 's|^|    |'
             fi
             # Return token to the pipe
             echo >&3
