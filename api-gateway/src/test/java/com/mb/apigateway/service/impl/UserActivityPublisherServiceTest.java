@@ -13,10 +13,12 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.cloud.gateway.support.ServerWebExchangeUtils;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -138,6 +140,30 @@ class UserActivityPublisherServiceTest {
         assertThat(document.path(HTTP_STATUS).asInt()).isEqualTo(HttpStatus.OK.value());
         assertThat(document.hasNonNull(TIMESTAMP_FIELD)).isTrue();
         assertThat(document.has(ERROR_MESSAGE)).isFalse();
+    }
+
+    @Test
+    void publish_ShouldIncludeJsonBodies_WhenPresentOnExchange() throws Exception {
+        enqueue(HttpStatus.NOT_FOUND);
+        enqueue(HttpStatus.OK);
+        enqueue(HttpStatus.CREATED);
+
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.post("/product-service/api/v1/products")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .build()
+        );
+        exchange.getAttributes().put(ServerWebExchangeUtils.CACHED_REQUEST_BODY_ATTR, "{\"id\":1}");
+        exchange.getAttributes().put(RESPONSE_BODY, "{\"success\":true}");
+
+        UserActivityPublisherServiceImpl publisher = createPublisher(true, "elastic", "secret");
+        publisher.publish(exchange, completedEvent());
+
+        takeRequest(HttpMethod.HEAD);
+        takeRequest(HttpMethod.PUT);
+        JsonNode document = readBody(takeRequest(HttpMethod.PUT));
+        assertThat(document.path(REQUEST_BODY).asString()).isEqualTo("{\"id\":1}");
+        assertThat(document.path(RESPONSE_BODY).asString()).isEqualTo("{\"success\":true}");
     }
 
     @Test

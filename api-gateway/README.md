@@ -446,6 +446,9 @@ user API activity events directly to Elasticsearch.
 - **Events:** `STARTED`, `COMPLETED`, `FAILED` (including `ACCESS_DENIED`) and `CANCELLED`. Each document includes
   `@timestamp`, request/user context (`client_id`, `userId`, `username`, `ipAddress`, `deviceInfo`, `X-Page-Url`) and
   timing (`startedAt`, `finishedAt`, `durationMs`, `httpStatus`).
+- **Bodies (JSON only):** `requestBody` and `responseBody` are stored (not indexed, first 32768 characters) when the
+  `Content-Type` is `application/json`. Downloads (`Content-Disposition: attachment`), PDF, Excel and other non-JSON
+  payloads are not stored. Path variables are part of the `api` field.
 
 ### Configuration
 

@@ -9,6 +9,7 @@ import io.netty.handler.ssl.SslContext;
 import io.netty.handler.ssl.SslContextBuilder;
 import io.netty.handler.ssl.util.InsecureTrustManagerFactory;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cloud.gateway.support.ServerWebExchangeUtils;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -148,6 +149,7 @@ public class UserActivityPublisherServiceImpl implements UserActivityPublisherSe
             HttpStatus.SERVICE_UNAVAILABLE.value(),
             HttpStatus.GATEWAY_TIMEOUT.value()
     );
+    private static final int MAX_BODY_CHARS = 32_768;
 
     private final boolean enabled;
     private final String indexPrefix;
@@ -335,7 +337,19 @@ public class UserActivityPublisherServiceImpl implements UserActivityPublisherSe
         addIfPresent(payload, HTTP_STATUS, activityEvent.httpStatus());
         addIfPresent(payload, ERROR_MESSAGE, activityEvent.errorMessage());
         addIfPresent(payload, IP_ADDRESS, extractClientIp(exchange));
+        if (MediaType.APPLICATION_JSON.isCompatibleWith(exchange.getRequest().getHeaders().getContentType())) {
+            addIfPresent(payload, REQUEST_BODY, truncate(exchange.getAttribute(ServerWebExchangeUtils.CACHED_REQUEST_BODY_ATTR)));
+        }
+        addIfPresent(payload, RESPONSE_BODY, truncate(exchange.getAttribute(RESPONSE_BODY)));
         return payload;
+    }
+
+    private String truncate(Object body) {
+        if (body == null) {
+            return null;
+        }
+        String value = String.valueOf(body);
+        return value.length() <= MAX_BODY_CHARS ? value : value.substring(0, MAX_BODY_CHARS);
     }
 
     /**

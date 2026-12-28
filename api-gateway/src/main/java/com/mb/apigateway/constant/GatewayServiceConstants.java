@@ -39,6 +39,8 @@ public final class GatewayServiceConstants {
     public static final String HTTP_STATUS = "httpStatus";
     public static final String ERROR_MESSAGE = "errorMessage";
     public static final String IP_ADDRESS = "ipAddress";
+    public static final String REQUEST_BODY = "requestBody";
+    public static final String RESPONSE_BODY = "responseBody";
     public static final String TIMESTAMP_FIELD = "@timestamp";
     public static final String INDEX_ALREADY_EXISTS = "resource_already_exists_exception";
 
@@ -48,6 +50,7 @@ public final class GatewayServiceConstants {
     private static final Map<String, String> TYPE_DATE = Map.of("type", "date");
     private static final Map<String, String> TYPE_LONG = Map.of("type", "long");
     private static final Map<String, String> TYPE_INTEGER = Map.of("type", "integer");
+    private static final Map<String, Object> TYPE_TEXT_NOT_INDEXED = Map.of("type", "text", "index", false);
 
     /**
      * Immutable request body used to create monthly user activity indices (settings + explicit mappings).
@@ -73,7 +76,9 @@ public final class GatewayServiceConstants {
                                     Map.entry(STARTED_AT, TYPE_DATE),
                                     Map.entry(FINISHED_AT, TYPE_DATE),
                                     Map.entry(DURATION_MS, TYPE_LONG),
-                                    Map.entry(HTTP_STATUS, TYPE_INTEGER)
+                                    Map.entry(HTTP_STATUS, TYPE_INTEGER),
+                                    Map.entry(REQUEST_BODY, TYPE_TEXT_NOT_INDEXED),
+                                    Map.entry(RESPONSE_BODY, TYPE_TEXT_NOT_INDEXED)
                             )
                     )
             );
