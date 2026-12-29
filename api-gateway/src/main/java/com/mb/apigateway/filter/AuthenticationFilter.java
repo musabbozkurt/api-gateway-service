@@ -5,6 +5,7 @@ import com.mb.apigateway.enums.ActivityStatus;
 import com.mb.apigateway.logging.UserActivityEvent;
 import com.mb.apigateway.logging.UserActivityLogger;
 import com.mb.apigateway.service.ServiceAccessCacheService;
+import com.mb.apigateway.service.UserActivityPublisherService;
 import io.micrometer.common.util.StringUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -65,6 +66,7 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
     private final ObjectMapper objectMapper;
     private final ServiceAccessCacheService serviceAccessCacheService;
     private final UserActivityLogger userActivityLogger;
+    private final UserActivityPublisherService userActivityPublisherService;
 
     @NonNull
     @Override
@@ -98,7 +100,9 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
                             .flatMap(hasAccess -> {
                                 if (Boolean.FALSE.equals(hasAccess)) {
                                     log.warn("Access denied for clientId: {}, service: {}, api: {}, method: {}", clientId, serviceName, api, method);
-                                    userActivityLogger.log(mutatedExchange, new UserActivityEvent(ActivityStatus.FAILED, requestId, serviceName, api, method, startedAt, Instant.now(), Duration.ofNanos(System.nanoTime() - startNanos).toMillis(), HttpStatus.TEMPORARY_REDIRECT.value(), "ACCESS_DENIED"));
+                                    UserActivityEvent denied = new UserActivityEvent(ActivityStatus.FAILED, requestId, serviceName, api, method, startedAt, Instant.now(), Duration.ofNanos(System.nanoTime() - startNanos).toMillis(), HttpStatus.TEMPORARY_REDIRECT.value(), "ACCESS_DENIED");
+                                    userActivityLogger.log(mutatedExchange, denied);
+                                    userActivityPublisherService.publish(mutatedExchange, denied);
                                     return renderMaintenancePage(exchange);
                                 }
 
@@ -113,7 +117,9 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
                                             Integer httpStatus = statusCode != null ? statusCode.value() : null;
                                             Throwable throwable = requestError.get();
 
-                                            userActivityLogger.log(mutatedExchange, new UserActivityEvent(resolveCompletionStatus(signalType, throwable), requestId, serviceName, api, method, startedAt, Instant.now(), durationMs, httpStatus, throwable != null ? throwable.getMessage() : null));
+                                            UserActivityEvent completed = new UserActivityEvent(resolveCompletionStatus(signalType, throwable), requestId, serviceName, api, method, startedAt, Instant.now(), durationMs, httpStatus, throwable != null ? throwable.getMessage() : null);
+                                            userActivityLogger.log(mutatedExchange, completed);
+                                            userActivityPublisherService.publish(mutatedExchange, completed);
                                         });
                             });
                 });

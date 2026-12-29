@@ -13,7 +13,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.http.server.reactive.ServerHttpResponseDecorator;
 import org.springframework.stereotype.Component;
-import org.springframework.util.StringUtils;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -28,13 +27,8 @@ public class ResponseBodyCacheFilter implements GlobalFilter, Ordered {
 
     @NonNull
     @Override
-    public Mono<Void> filter(ServerWebExchange exchange, @NonNull GatewayFilterChain chain) {
+    public Mono<Void> filter(@NonNull ServerWebExchange exchange, @NonNull GatewayFilterChain chain) {
         ServerHttpResponse originalResponse = exchange.getResponse();
-
-        if (isFileResponse(originalResponse)) {
-            return chain.filter(exchange);
-        }
-
         DataBufferFactory bufferFactory = originalResponse.bufferFactory();
 
         ServerHttpResponseDecorator decoratedResponse = new ServerHttpResponseDecorator(originalResponse) {
@@ -46,22 +40,22 @@ public class ResponseBodyCacheFilter implements GlobalFilter, Ordered {
                     return super.writeWith(body);
                 }
 
-                if (body instanceof Flux<? extends DataBuffer> fluxBody) {
-                    return super.writeWith(
-                            fluxBody.buffer()
-                                    .map(dataBuffers -> {
-                                                DataBuffer joinedBuffer = bufferFactory.join(dataBuffers);
-                                                byte[] content = new byte[joinedBuffer.readableByteCount()];
-                                                joinedBuffer.read(content);
-                                                DataBuffers.release(joinedBuffer);
+                // Only JSON is read; files (Excel, PDF, attachments) pass through untouched
+                if (body instanceof Flux<? extends DataBuffer> fluxBody
+                        && MediaType.APPLICATION_JSON.isCompatibleWith(getHeaders().getContentType())
+                        && !getHeaders().getContentDisposition().isAttachment()) {
+                    return super.writeWith(fluxBody.buffer().map(dataBuffers -> {
+                        DataBuffer joinedBuffer = bufferFactory.join(dataBuffers);
+                        byte[] content = new byte[joinedBuffer.readableByteCount()];
+                        joinedBuffer.read(content);
+                        DataBuffers.release(joinedBuffer);
 
-                                                String responseBody = new String(content, StandardCharsets.UTF_8);
-                                                exchange.getAttributes().put(GatewayServiceConstants.RESPONSE_BODY_CONTAINS_ANY_ERROR, StringUtils.hasText(responseBody) && ERRORS.stream().anyMatch(responseBody::contains));
+                        String responseBody = new String(content, StandardCharsets.UTF_8);
+                        exchange.getAttributes().put(GatewayServiceConstants.RESPONSE_BODY, responseBody);
+                        exchange.getAttributes().put(GatewayServiceConstants.RESPONSE_BODY_CONTAINS_ANY_ERROR, ERRORS.stream().anyMatch(responseBody::contains));
 
-                                                return bufferFactory.wrap(content);
-                                            }
-                                    )
-                    );
+                        return bufferFactory.wrap(content);
+                    }));
                 }
                 return super.writeWith(body);
             }
@@ -93,12 +87,5 @@ public class ResponseBodyCacheFilter implements GlobalFilter, Ordered {
     @Override
     public int getOrder() {
         return Ordered.HIGHEST_PRECEDENCE + 2;
-    }
-
-    private boolean isFileResponse(ServerHttpResponse response) {
-        // Check the response headers for any indication that the response is a file
-        // For example, you can check the "Content-Disposition" header
-        String contentDisposition = response.getHeaders().getFirst("Content-Disposition");
-        return contentDisposition != null && contentDisposition.startsWith("attachment");
     }
 }
