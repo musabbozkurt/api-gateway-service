@@ -20,6 +20,5 @@ public record KeyResponse(
         String publicKey,
 
         @Schema(description = "Creation time (ISO-8601, UTC)", example = "2026-12-29T19:32:51.457963700Z")
-        String createdAt
-) {
+        String createdAt) {
 }

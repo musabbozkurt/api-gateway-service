@@ -7,6 +7,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.startsWith;
@@ -20,19 +21,24 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class OpenApiDocumentationTest {
 
+    private static final String API_DOCS = "/post-quantum-crypto/api-docs";
+
     @Autowired
     private MockMvc mockMvc;
 
     @Test
-    void openApiDocumentDescribesTheApi() throws Exception {
-        mockMvc.perform(get("/v3/api-docs"))
+    void apiDocs_ShouldDescribeTheApi_WhenRequested() throws Exception {
+        // Arrange
+        // Act
+        // Assertions
+        mockMvc.perform(get(API_DOCS))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith("application/json"))
                 .andExpect(jsonPath("$.openapi", startsWith("3.")))
                 .andExpect(jsonPath("$.info.title").value("Post-Quantum Crypto Service API"))
                 .andExpect(jsonPath("$.info.version").value("0.0.1"))
                 .andExpect(jsonPath("$.info.description", containsString("ML-KEM-768")))
-                .andExpect(jsonPath("$.tags[*].name", org.hamcrest.Matchers.hasItems("Metadata", "Keys", "Encryption", "Signatures")))
+                .andExpect(jsonPath("$.tags[*].name", hasItems("Metadata", "Keys", "Encryption", "Signatures")))
                 .andExpect(jsonPath("$.paths", hasKey("/api/pq/algorithms")))
                 .andExpect(jsonPath("$.paths", hasKey("/api/pq/keys")))
                 .andExpect(jsonPath("$.paths", hasKey("/api/pq/keys/{keyId}")))
@@ -43,17 +49,17 @@ class OpenApiDocumentationTest {
     }
 
     @Test
-    void operationsHaveSummariesTagsAndErrorResponses() throws Exception {
-        mockMvc.perform(get("/v3/api-docs"))
+    void apiDocs_ShouldDescribeOperations_WhenRequested() throws Exception {
+        // Arrange
+        // Act
+        // Assertions
+        mockMvc.perform(get(API_DOCS))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/pq/encrypt'].post.operationId").value("encrypt"))
-                .andExpect(jsonPath("$.paths['/api/pq/encrypt'].post.summary",
-                        value("Encrypt data with post-quantum hybrid encryption")))
+                .andExpect(jsonPath("$.paths['/api/pq/encrypt'].post.summary").value("Encrypt data with post-quantum hybrid encryption"))
                 .andExpect(jsonPath("$.paths['/api/pq/encrypt'].post.tags[0]").value("Encryption"))
-                .andExpect(jsonPath("$.paths['/api/pq/encrypt'].post.responses['200'].content['application/json'].schema.$ref",
-                        value("#/components/schemas/EncryptedPayload")))
-                .andExpect(jsonPath("$.paths['/api/pq/encrypt'].post.responses['400'].content['application/json'].schema.$ref",
-                        value("#/components/schemas/ApiError")))
+                .andExpect(jsonPath("$.paths['/api/pq/encrypt'].post.responses['200'].content['application/json'].schema['$ref']").value("#/components/schemas/EncryptedPayload"))
+                .andExpect(jsonPath("$.paths['/api/pq/encrypt'].post.responses['400'].content['application/json'].schema['$ref']").value("#/components/schemas/ApiError"))
                 .andExpect(jsonPath("$.paths['/api/pq/decrypt'].post.operationId").value("decrypt"))
                 .andExpect(jsonPath("$.paths['/api/pq/decrypt'].post.responses['404']", notNullValue()))
                 .andExpect(jsonPath("$.paths['/api/pq/keys'].post.operationId").value("generateKey"))
@@ -66,18 +72,19 @@ class OpenApiDocumentationTest {
     }
 
     @Test
-    void schemasDocumentRequestAndResponseModels() throws Exception {
-        mockMvc.perform(get("/v3/api-docs"))
+    void apiDocs_ShouldDocumentSchemas_WhenRequested() throws Exception {
+        // Arrange
+        // Act
+        // Assertions
+        mockMvc.perform(get(API_DOCS))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.components.schemas", hasKey("EncryptedPayload")))
                 .andExpect(jsonPath("$.components.schemas.EncryptedPayload.properties", hasKey("kemCiphertext")))
                 .andExpect(jsonPath("$.components.schemas.EncryptedPayload.properties", hasKey("ciphertext")))
                 .andExpect(jsonPath("$.components.schemas.EncryptedPayload.properties.aad.example").value("order-42"))
                 .andExpect(jsonPath("$.components.schemas", hasKey("EncryptRequest")))
-                .andExpect(jsonPath("$.components.schemas.EncryptRequest.description",
-                        containsString("Supply either keyId or publicKey")))
-                .andExpect(jsonPath("$.components.schemas.EncryptRequest.properties.plaintext.example")
-                        .value("Hello from the post-quantum world!"))
+                .andExpect(jsonPath("$.components.schemas.EncryptRequest.description", containsString("Supply either keyId or publicKey")))
+                .andExpect(jsonPath("$.components.schemas.EncryptRequest.properties.plaintext.example").value("Hello from the post-quantum world!"))
                 .andExpect(jsonPath("$.components.schemas", hasKey("GenerateKeyRequest")))
                 .andExpect(jsonPath("$.components.schemas", hasKey("GeneratedKeyResponse")))
                 .andExpect(jsonPath("$.components.schemas", hasKey("KeyResponse")))
@@ -93,18 +100,20 @@ class OpenApiDocumentationTest {
     }
 
     @Test
-    void swaggerUiIsServedAtRootPath() throws Exception {
-        // The default URL ("/") redirects to the Swagger UI
+    void rootPath_ShouldRedirectToSwaggerUi_WhenRequested() throws Exception {
+        // Arrange
+        // Act
+        // Assertions
         mockMvc.perform(get("/"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/swagger-ui.html"));
+
+        mockMvc.perform(get("/swagger-ui.html"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/swagger-ui/index.html"));
 
         mockMvc.perform(get("/swagger-ui/index.html"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Swagger UI")));
-    }
-
-    private static org.hamcrest.Matcher<String> value(String expected) {
-        return org.hamcrest.Matchers.equalTo(expected);
     }
 }

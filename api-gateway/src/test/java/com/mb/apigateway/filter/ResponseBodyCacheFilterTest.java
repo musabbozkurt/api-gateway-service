@@ -1,5 +1,6 @@
 package com.mb.apigateway.filter;
 
+import com.mb.apigateway.config.LoggingConfig;
 import com.mb.apigateway.constant.GatewayServiceConstants;
 import org.junit.jupiter.api.Test;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
@@ -10,6 +11,8 @@ import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Flux;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -37,6 +40,23 @@ class ResponseBodyCacheFilterTest {
         filter.filter(exchange, chain).block();
 
         assertThat(exchange.getAttributes()).containsEntry(GatewayServiceConstants.RESPONSE_BODY, json);
+    }
+
+    @Test
+    void filter_ShouldNotStoreResponseBody_WhenPathIsSensitive() {
+        LoggingConfig loggingConfig = new LoggingConfig();
+        loggingConfig.setSensitivePaths(List.of("/secret/**"));
+        ServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.post("/secret;v=1/keys").build());
+
+        GatewayFilterChain chain = ex -> {
+            ServerHttpResponse response = ex.getResponse();
+            response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+            return response.writeWith(Flux.just(BUFFER_FACTORY.wrap("{\"privateKey\":\"x\"}".getBytes())));
+        };
+
+        new LoggingFilter(loggingConfig).filter(exchange, ex -> filter.filter(ex, chain)).block();
+
+        assertThat(exchange.getAttributes()).doesNotContainKey(GatewayServiceConstants.RESPONSE_BODY);
     }
 
     @Test

@@ -21,28 +21,21 @@ public record EncryptedPayload(
         @Schema(description = "Payload format version (currently 1)", example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
         int version,
 
-        @Schema(description = "Hybrid scheme identifier; bound into the GCM authenticated data",
-                example = "ML-KEM-768/AES-256-GCM/HKDF-SHA256", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "Hybrid scheme identifier; bound into the GCM authenticated data", example = "ML-KEM-768/AES-256-GCM/HKDF-SHA256", requiredMode = Schema.RequiredMode.REQUIRED)
         String algorithm,
 
-        @Schema(description = "Base64 ML-KEM encapsulation (768 bytes for ML-KEM-512, 1088 for ML-KEM-768, 1568 for ML-KEM-1024)",
-                example = "9J0vV5wYp3...", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "Base64 ML-KEM encapsulation (768 bytes for ML-KEM-512, 1088 for ML-KEM-768, 1568 for ML-KEM-1024)", example = "9J0vV5wYp3...", requiredMode = Schema.RequiredMode.REQUIRED)
         String kemCiphertext,
 
-        @Schema(description = "Base64 random 32-byte HKDF salt (truncated in this example)",
-                example = "q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQ...", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "Base64 random 32-byte HKDF salt (truncated in this example)", example = "q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQ...", requiredMode = Schema.RequiredMode.REQUIRED)
         String salt,
 
-        @Schema(description = "Base64 random 12-byte AES-GCM nonce (truncated in this example)",
-                example = "SXZJdkl2SXZJdkl2...", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "Base64 random 12-byte AES-GCM nonce (truncated in this example)", example = "SXZJdkl2SXZJdkl2...", requiredMode = Schema.RequiredMode.REQUIRED)
         String iv,
 
-        @Schema(description = "Base64 AES-256-GCM ciphertext followed by the 16-byte authentication tag (truncated in this example)",
-                example = "q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQ...", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "Base64 AES-256-GCM ciphertext followed by the 16-byte authentication tag (truncated in this example)", example = "q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQ...", requiredMode = Schema.RequiredMode.REQUIRED)
         String ciphertext,
 
-        @Schema(description = "Additional authenticated data bound to the ciphertext (empty string when none was supplied)",
-                example = "order-42", requiredMode = Schema.RequiredMode.REQUIRED)
-        String aad
-) {
+        @Schema(description = "Additional authenticated data bound to the ciphertext (empty string when none was supplied)", example = "order-42", requiredMode = Schema.RequiredMode.REQUIRED)
+        String aad) {
 }

@@ -41,6 +41,7 @@ public final class GatewayServiceConstants {
     public static final String IP_ADDRESS = "ipAddress";
     public static final String REQUEST_BODY = "requestBody";
     public static final String RESPONSE_BODY = "responseBody";
+    public static final String SENSITIVE_BODY = "sensitiveBody";
     public static final String TIMESTAMP_FIELD = "@timestamp";
     public static final String INDEX_ALREADY_EXISTS = "resource_already_exists_exception";
 

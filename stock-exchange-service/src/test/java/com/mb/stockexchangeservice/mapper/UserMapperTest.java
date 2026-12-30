@@ -20,13 +20,13 @@ class UserMapperTest extends BaseUnitTest {
 
     @Test
     void map_UserToApiUserResponse_ShouldSucceed() {
-        // arrange
+        // Arrange
         User user = getUser();
 
-        // act
+        // Act
         ApiUserResponse result = userMapper.map(user);
 
-        // assertion
+        // Assertions
         assertEquals(user.getFirstName(), result.getFirstName());
         assertEquals(user.getUsername(), result.getUsername());
         assertEquals(user.getEmail(), result.getEmail());
@@ -34,13 +34,13 @@ class UserMapperTest extends BaseUnitTest {
 
     @Test
     void map_ListOfUserToListOfApiUserResponse_ShouldSucceed() {
-        // arrange
+        // Arrange
         List<User> apiUserRequest = List.of(getUser());
 
-        // act
+        // Act
         List<ApiUserResponse> result = userMapper.map(apiUserRequest);
 
-        // assertion
+        // Assertions
         assertEquals(apiUserRequest.getFirst().getFirstName(), result.getFirst().getFirstName());
         assertEquals(apiUserRequest.getFirst().getUsername(), result.getFirst().getUsername());
         assertEquals(apiUserRequest.getFirst().getEmail(), result.getFirst().getEmail());
@@ -48,13 +48,13 @@ class UserMapperTest extends BaseUnitTest {
 
     @Test
     void map_ApiUserRequestToUser_ShouldSucceed() {
-        // arrange
+        // Arrange
         ApiUserRequest apiUserRequest = getApiUserRequest();
 
-        // act
+        // Act
         User result = userMapper.map(apiUserRequest);
 
-        // assertion
+        // Assertions
         assertEquals(apiUserRequest.getEmail(), result.getEmail());
         assertEquals(apiUserRequest.getUsername(), result.getUsername());
         assertEquals(apiUserRequest.getPhoneNumber(), result.getPhoneNumber());
@@ -62,15 +62,15 @@ class UserMapperTest extends BaseUnitTest {
 
     @Test
     void map_UserWithPaginationToApiUserResponsePagination_ShouldSucceed() {
-        // arrange
+        // Arrange
         List<User> users = List.of(getUser());
 
         final Page<User> userPage = new PageImpl<>(users, Pageable.ofSize(10), users.size());
 
-        // act
+        // Act
         Page<ApiUserResponse> result = userMapper.map(userPage);
 
-        // assertion
+        // Assertions
         assertEquals(userPage.getSize(), result.getSize());
         assertEquals(userPage.getContent().getFirst().getId(), result.getContent().getFirst().getId());
         assertEquals(userPage.getContent().getFirst().getEmail(), result.getContent().getFirst().getEmail());

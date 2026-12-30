@@ -1,7 +1,7 @@
 # End-to-end smoke test against a running instance.
-# Usage: powershell -File scripts/smoke-test.ps1 [-BaseUrl http://localhost:8080]
+# Usage: powershell -File scripts/smoke-test.ps1 [-BaseUrl http://localhost:8086]
 param(
-    [string]$BaseUrl = "http://localhost:8080"
+    [string]$BaseUrl = "http://localhost:8086"
 )
 
 $ErrorActionPreference = "Stop"

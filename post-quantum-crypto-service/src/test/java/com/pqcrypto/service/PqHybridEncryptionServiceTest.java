@@ -5,282 +5,420 @@ import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedStatic;
 
+import javax.crypto.Cipher;
 import java.nio.charset.StandardCharsets;
-import java.security.*;
+import java.security.Key;
+import java.security.KeyPair;
+import java.security.NoSuchAlgorithmException;
+import java.security.PrivateKey;
+import java.security.Provider;
+import java.security.PublicKey;
 import java.util.Base64;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mockStatic;
 
 class PqHybridEncryptionServiceTest {
 
     private final Provider provider = new BouncyCastleProvider();
     private final PqHybridEncryptionService service = new PqHybridEncryptionService(provider);
 
+    private static EncryptedPayload withCiphertext(EncryptedPayload payload, String ciphertext) {
+        return new EncryptedPayload(payload.version(), payload.algorithm(), payload.kemCiphertext(), payload.salt(), payload.iv(), ciphertext, payload.aad());
+    }
+
+    private static String flipBit(String base64, int index) {
+        byte[] bytes = Base64.getDecoder().decode(base64);
+        bytes[index] ^= 0x01;
+        return Base64.getEncoder().encodeToString(bytes);
+    }
+
+    private EncryptedPayload encryptSample(PublicKey publicKey) {
+        return service.encrypt(publicKey, "integrity matters".getBytes(StandardCharsets.UTF_8), "context-A");
+    }
+
     @Test
-    void roundTripWithDefaultAlgorithm() {
+    void generateKeyPair_ShouldDefaultToMlKem768_WhenAlgorithmIsNull() {
+        // Arrange
+        // Act
         KeyPair keyPair = service.generateKeyPair(null);
+
+        // Assertions
         assertEquals("ML-KEM-768", service.algorithmOf(keyPair.getPublic()));
+    }
 
-        byte[] plaintext = "Attack at dawn — post-quantum safe!".getBytes(StandardCharsets.UTF_8);
-        EncryptedPayload payload = service.encrypt(keyPair.getPublic(), plaintext, null);
+    @Test
+    void encrypt_ShouldPopulatePayloadFields_WhenAadIsNull() {
+        // Arrange
+        KeyPair keyPair = service.generateKeyPair("ML-KEM-768");
 
+        // Act
+        EncryptedPayload payload = service.encrypt(keyPair.getPublic(), "Attack at dawn".getBytes(StandardCharsets.UTF_8), null);
+
+        // Assertions
         assertEquals(PqHybridEncryptionService.PAYLOAD_VERSION, payload.version());
         assertEquals("ML-KEM-768/AES-256-GCM/HKDF-SHA256", payload.algorithm());
         assertEquals("", payload.aad());
         assertEquals(1088, Base64.getDecoder().decode(payload.kemCiphertext()).length, "ML-KEM-768 encapsulation is 1088 bytes");
         assertEquals(32, Base64.getDecoder().decode(payload.salt()).length);
         assertEquals(12, Base64.getDecoder().decode(payload.iv()).length);
-
-        byte[] decrypted = service.decrypt(keyPair.getPrivate(), payload);
-        assertArrayEquals(plaintext, decrypted);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"ML-KEM-512", "ML-KEM-768", "ML-KEM-1024"})
-    void roundTripAllParameterSets(String algorithm) {
+    void decrypt_ShouldReturnPlaintext_WhenAnyParameterSetIsUsed(String algorithm) {
+        // Arrange
         KeyPair keyPair = service.generateKeyPair(algorithm);
-        assertEquals(algorithm, service.algorithmOf(keyPair.getPublic()));
-
         byte[] plaintext = ("secret for " + algorithm).getBytes(StandardCharsets.UTF_8);
         EncryptedPayload payload = service.encrypt(keyPair.getPublic(), plaintext, "tenant-42");
+
+        // Act
+        byte[] decrypted = service.decrypt(keyPair.getPrivate(), payload);
+
+        // Assertions
+        assertEquals(algorithm, service.algorithmOf(keyPair.getPublic()));
         assertEquals(algorithm + "/AES-256-GCM/HKDF-SHA256", payload.algorithm());
         assertEquals("tenant-42", payload.aad());
-
-        assertArrayEquals(plaintext, service.decrypt(keyPair.getPrivate(), payload));
+        assertArrayEquals(plaintext, decrypted);
     }
 
     @Test
-    void encryptingSamePlaintextTwiceProducesDifferentPayloads() {
+    void encrypt_ShouldProduceDifferentPayloads_WhenSamePlaintextIsEncryptedTwice() {
+        // Arrange
         KeyPair keyPair = service.generateKeyPair("ML-KEM-768");
         byte[] plaintext = "same message".getBytes(StandardCharsets.UTF_8);
 
+        // Act
         EncryptedPayload first = service.encrypt(keyPair.getPublic(), plaintext, null);
         EncryptedPayload second = service.encrypt(keyPair.getPublic(), plaintext, null);
 
+        // Assertions
         assertNotEquals(first.kemCiphertext(), second.kemCiphertext());
         assertNotEquals(first.salt(), second.salt());
         assertNotEquals(first.iv(), second.iv());
         assertNotEquals(first.ciphertext(), second.ciphertext());
     }
 
-    @Test
-    void binaryAndEmptyPayloadsRoundTrip() {
+    @ParameterizedTest
+    @ValueSource(ints = {0, 256, 100_000})
+    void decrypt_ShouldReturnBinaryPlaintext_WhenSizeVaries(int size) {
+        // Arrange
         KeyPair keyPair = service.generateKeyPair("ML-KEM-768");
-        byte[] binary = new byte[256];
-        for (int i = 0; i < binary.length; i++) {
-            binary[i] = (byte) i;
+        byte[] plaintext = new byte[size];
+        for (int i = 0; i < size; i++) {
+            plaintext[i] = (byte) i;
         }
-        assertArrayEquals(binary, service.decrypt(keyPair.getPrivate(), service.encrypt(keyPair.getPublic(), binary, null)));
-        assertArrayEquals(new byte[0], service.decrypt(keyPair.getPrivate(), service.encrypt(keyPair.getPublic(), new byte[0], null)));
+        EncryptedPayload payload = service.encrypt(keyPair.getPublic(), plaintext, null);
+
+        // Act
+        byte[] decrypted = service.decrypt(keyPair.getPrivate(), payload);
+
+        // Assertions
+        assertArrayEquals(plaintext, decrypted);
     }
 
     @Test
-    void largePlaintextRoundTrip() {
-        KeyPair keyPair = service.generateKeyPair("ML-KEM-768");
-        byte[] large = new byte[100_000];
-        for (int i = 0; i < large.length; i++) {
-            large[i] = (byte) (i % 256);
-        }
-        assertArrayEquals(large, service.decrypt(keyPair.getPrivate(), service.encrypt(keyPair.getPublic(), large, null)));
-    }
+    void decrypt_ShouldThrowCryptoException_WhenPrivateKeyIsWrong() {
+        // Arrange
+        EncryptedPayload payload = encryptSample(service.generateKeyPair("ML-KEM-768").getPublic());
+        PrivateKey otherPrivateKey = service.generateKeyPair("ML-KEM-768").getPrivate();
 
-    @Test
-    void decryptWithWrongPrivateKeyFails() {
-        KeyPair recipient = service.generateKeyPair("ML-KEM-768");
-        KeyPair attacker = service.generateKeyPair("ML-KEM-768");
-        EncryptedPayload payload = service.encrypt(recipient.getPublic(), "top secret".getBytes(StandardCharsets.UTF_8), null);
-
-        PrivateKey privateKey = attacker.getPrivate();
-        CryptoException ex = assertThrows(CryptoException.class, () -> service.decrypt(privateKey, payload));
+        // Act
+        // Assertions
+        CryptoException ex = assertThrows(CryptoException.class, () -> service.decrypt(otherPrivateKey, payload));
         assertTrue(ex.getMessage().contains("authentication tag mismatch"));
     }
 
     @Test
-    void tamperedCiphertextFails() {
+    void decrypt_ShouldThrowCryptoException_WhenCiphertextIsTampered() {
+        // Arrange
         KeyPair keyPair = service.generateKeyPair("ML-KEM-768");
-        EncryptedPayload payload = service.encrypt(keyPair.getPublic(), "integrity matters".getBytes(StandardCharsets.UTF_8), null);
+        EncryptedPayload payload = encryptSample(keyPair.getPublic());
+        EncryptedPayload tampered = withCiphertext(payload, flipBit(payload.ciphertext(), 0));
+        PrivateKey privateKey = keyPair.getPrivate();
 
-        byte[] ciphertext = Base64.getDecoder().decode(payload.ciphertext());
-        ciphertext[0] ^= 0x01;
-        EncryptedPayload tampered = withCiphertext(payload, Base64.getEncoder().encodeToString(ciphertext));
-
-        assertThrows(CryptoException.class, () -> service.decrypt(keyPair.getPrivate(), tampered));
+        // Act
+        // Assertions
+        assertThrows(CryptoException.class, () -> service.decrypt(privateKey, tampered));
     }
 
     @Test
-    void tamperedAuthenticationTagFails() {
+    void decrypt_ShouldThrowCryptoException_WhenAuthenticationTagIsTampered() {
+        // Arrange
         KeyPair keyPair = service.generateKeyPair("ML-KEM-768");
-        EncryptedPayload payload = service.encrypt(keyPair.getPublic(), "integrity matters".getBytes(StandardCharsets.UTF_8), null);
+        EncryptedPayload payload = encryptSample(keyPair.getPublic());
+        int lastByte = Base64.getDecoder().decode(payload.ciphertext()).length - 1;
+        EncryptedPayload tampered = withCiphertext(payload, flipBit(payload.ciphertext(), lastByte));
+        PrivateKey privateKey = keyPair.getPrivate();
 
-        byte[] ciphertext = Base64.getDecoder().decode(payload.ciphertext());
-        ciphertext[ciphertext.length - 1] ^= 0x01; // flip a bit in the GCM tag
-        EncryptedPayload tampered = withCiphertext(payload, Base64.getEncoder().encodeToString(ciphertext));
-
-        assertThrows(CryptoException.class, () -> service.decrypt(keyPair.getPrivate(), tampered));
+        // Act
+        // Assertions
+        assertThrows(CryptoException.class, () -> service.decrypt(privateKey, tampered));
     }
 
     @Test
-    void tamperedAadFieldFails() {
+    void decrypt_ShouldThrowCryptoException_WhenAadIsTampered() {
+        // Arrange
         KeyPair keyPair = service.generateKeyPair("ML-KEM-768");
-        EncryptedPayload payload = service.encrypt(keyPair.getPublic(), "bound to aad".getBytes(StandardCharsets.UTF_8), "context-A");
+        EncryptedPayload payload = encryptSample(keyPair.getPublic());
+        EncryptedPayload tampered = new EncryptedPayload(payload.version(), payload.algorithm(), payload.kemCiphertext(), payload.salt(), payload.iv(), payload.ciphertext(), "context-B");
+        PrivateKey privateKey = keyPair.getPrivate();
 
-        EncryptedPayload tampered = new EncryptedPayload(
-                payload.version(), payload.algorithm(), payload.kemCiphertext(), payload.salt(),
-                payload.iv(), payload.ciphertext(), "context-B");
-
-        assertThrows(CryptoException.class, () -> service.decrypt(keyPair.getPrivate(), tampered));
+        // Act
+        // Assertions
+        assertThrows(CryptoException.class, () -> service.decrypt(privateKey, tampered));
     }
 
     @Test
-    void tamperedKemCiphertextFails() {
+    void decrypt_ShouldThrowCryptoException_WhenKemCiphertextIsTampered() {
+        // Arrange
         KeyPair keyPair = service.generateKeyPair("ML-KEM-768");
-        EncryptedPayload payload = service.encrypt(keyPair.getPublic(), "kem binding".getBytes(StandardCharsets.UTF_8), null);
+        EncryptedPayload payload = encryptSample(keyPair.getPublic());
+        EncryptedPayload tampered = new EncryptedPayload(payload.version(), payload.algorithm(), flipBit(payload.kemCiphertext(), 10), payload.salt(), payload.iv(), payload.ciphertext(), payload.aad());
+        PrivateKey privateKey = keyPair.getPrivate();
 
-        byte[] kemCiphertext = Base64.getDecoder().decode(payload.kemCiphertext());
-        kemCiphertext[10] ^= 0x01;
-        EncryptedPayload tampered = new EncryptedPayload(
-                payload.version(), payload.algorithm(), Base64.getEncoder().encodeToString(kemCiphertext), payload.salt(),
-                payload.iv(), payload.ciphertext(), payload.aad());
-
-        assertThrows(CryptoException.class, () -> service.decrypt(keyPair.getPrivate(), tampered));
+        // Act
+        // Assertions
+        assertThrows(CryptoException.class, () -> service.decrypt(privateKey, tampered));
     }
 
     @Test
-    void tamperedIvOrSaltFails() {
+    void decrypt_ShouldThrowCryptoException_WhenIvIsTampered() {
+        // Arrange
         KeyPair keyPair = service.generateKeyPair("ML-KEM-768");
-        EncryptedPayload payload = service.encrypt(keyPair.getPublic(), "header binding".getBytes(StandardCharsets.UTF_8), null);
+        EncryptedPayload payload = encryptSample(keyPair.getPublic());
+        EncryptedPayload tampered = new EncryptedPayload(payload.version(), payload.algorithm(), payload.kemCiphertext(), payload.salt(), flipBit(payload.iv(), 0), payload.ciphertext(), payload.aad());
+        PrivateKey privateKey = keyPair.getPrivate();
 
-        byte[] iv = Base64.getDecoder().decode(payload.iv());
-        iv[0] ^= 0x01;
-        EncryptedPayload tamperedIv = new EncryptedPayload(
-                payload.version(), payload.algorithm(), payload.kemCiphertext(), payload.salt(),
-                Base64.getEncoder().encodeToString(iv), payload.ciphertext(), payload.aad());
-        assertThrows(CryptoException.class, () -> service.decrypt(keyPair.getPrivate(), tamperedIv));
-
-        byte[] salt = Base64.getDecoder().decode(payload.salt());
-        salt[0] ^= 0x01;
-        EncryptedPayload tamperedSalt = new EncryptedPayload(
-                payload.version(), payload.algorithm(), payload.kemCiphertext(), Base64.getEncoder().encodeToString(salt),
-                payload.iv(), payload.ciphertext(), payload.aad());
-        assertThrows(CryptoException.class, () -> service.decrypt(keyPair.getPrivate(), tamperedSalt));
+        // Act
+        // Assertions
+        assertThrows(CryptoException.class, () -> service.decrypt(privateKey, tampered));
     }
 
     @Test
-    void unsupportedVersionOrAlgorithmIsRejected() {
+    void decrypt_ShouldThrowCryptoException_WhenSaltIsTampered() {
+        // Arrange
         KeyPair keyPair = service.generateKeyPair("ML-KEM-768");
-        EncryptedPayload payload = service.encrypt(keyPair.getPublic(), "versioned".getBytes(StandardCharsets.UTF_8), null);
+        EncryptedPayload payload = encryptSample(keyPair.getPublic());
+        EncryptedPayload tampered = new EncryptedPayload(payload.version(), payload.algorithm(), payload.kemCiphertext(), flipBit(payload.salt(), 0), payload.iv(), payload.ciphertext(), payload.aad());
+        PrivateKey privateKey = keyPair.getPrivate();
 
-        EncryptedPayload wrongVersion = new EncryptedPayload(
-                99, payload.algorithm(), payload.kemCiphertext(), payload.salt(),
-                payload.iv(), payload.ciphertext(), payload.aad());
-        assertThrows(CryptoException.class, () -> service.decrypt(keyPair.getPrivate(), wrongVersion));
-
-        EncryptedPayload wrongAlgorithm = new EncryptedPayload(
-                payload.version(), "ML-KEM-768/AES-128-CBC", payload.kemCiphertext(), payload.salt(),
-                payload.iv(), payload.ciphertext(), payload.aad());
-        assertThrows(CryptoException.class, () -> service.decrypt(keyPair.getPrivate(), wrongAlgorithm));
+        // Act
+        // Assertions
+        assertThrows(CryptoException.class, () -> service.decrypt(privateKey, tampered));
     }
 
     @Test
-    void keyAlgorithmMustMatchPayloadAlgorithm() {
-        KeyPair kem512 = service.generateKeyPair("ML-KEM-512");
-        KeyPair kem768 = service.generateKeyPair("ML-KEM-768");
-        EncryptedPayload payload = service.encrypt(kem768.getPublic(), "mismatch".getBytes(StandardCharsets.UTF_8), null);
+    void decrypt_ShouldThrowCryptoException_WhenVersionIsUnsupported() {
+        // Arrange
+        KeyPair keyPair = service.generateKeyPair("ML-KEM-768");
+        EncryptedPayload payload = encryptSample(keyPair.getPublic());
+        EncryptedPayload wrongVersion = new EncryptedPayload(99, payload.algorithm(), payload.kemCiphertext(), payload.salt(), payload.iv(), payload.ciphertext(), payload.aad());
+        PrivateKey privateKey = keyPair.getPrivate();
 
-        CryptoException ex = assertThrows(CryptoException.class, () -> service.decrypt(kem512.getPrivate(), payload));
+        // Act
+        // Assertions
+        assertThrows(CryptoException.class, () -> service.decrypt(privateKey, wrongVersion));
+    }
+
+    @Test
+    void decrypt_ShouldThrowCryptoException_WhenPayloadAlgorithmIsUnsupported() {
+        // Arrange
+        KeyPair keyPair = service.generateKeyPair("ML-KEM-768");
+        EncryptedPayload payload = encryptSample(keyPair.getPublic());
+        EncryptedPayload wrongAlgorithm = new EncryptedPayload(payload.version(), "ML-KEM-768/AES-128-CBC", payload.kemCiphertext(), payload.salt(), payload.iv(), payload.ciphertext(), payload.aad());
+        PrivateKey privateKey = keyPair.getPrivate();
+
+        // Act
+        // Assertions
+        assertThrows(CryptoException.class, () -> service.decrypt(privateKey, wrongAlgorithm));
+    }
+
+    @Test
+    void decrypt_ShouldThrowCryptoException_WhenKeyAlgorithmDoesNotMatchPayload() {
+        // Arrange
+        EncryptedPayload payload = encryptSample(service.generateKeyPair("ML-KEM-768").getPublic());
+        PrivateKey kem512PrivateKey = service.generateKeyPair("ML-KEM-512").getPrivate();
+
+        // Act
+        // Assertions
+        CryptoException ex = assertThrows(CryptoException.class, () -> service.decrypt(kem512PrivateKey, payload));
         assertTrue(ex.getMessage().contains("does not match"));
     }
 
     @Test
-    void malformedPayloadsAreRejected() {
+    void decrypt_ShouldThrowCryptoException_WhenPayloadIsMalformed() {
+        // Arrange
         KeyPair keyPair = service.generateKeyPair("ML-KEM-768");
-        EncryptedPayload payload = service.encrypt(keyPair.getPublic(), "valid".getBytes(StandardCharsets.UTF_8), null);
+        EncryptedPayload payload = encryptSample(keyPair.getPublic());
+        EncryptedPayload badBase64 = new EncryptedPayload(payload.version(), payload.algorithm(), "!!!not-base64!!!", payload.salt(), payload.iv(), payload.ciphertext(), payload.aad());
+        EncryptedPayload shortKem = new EncryptedPayload(payload.version(), payload.algorithm(), Base64.getEncoder().encodeToString(new byte[10]), payload.salt(), payload.iv(), payload.ciphertext(), payload.aad());
+        EncryptedPayload shortIv = new EncryptedPayload(payload.version(), payload.algorithm(), payload.kemCiphertext(), payload.salt(), Base64.getEncoder().encodeToString(new byte[4]), payload.ciphertext(), payload.aad());
+        PrivateKey privateKey = keyPair.getPrivate();
 
-        // not Base64
-        EncryptedPayload badBase64 = new EncryptedPayload(
-                payload.version(), payload.algorithm(), "!!!not-base64!!!", payload.salt(),
-                payload.iv(), payload.ciphertext(), payload.aad());
-        assertThrows(CryptoException.class, () -> service.decrypt(keyPair.getPrivate(), badBase64));
-
-        // truncated KEM ciphertext
-        EncryptedPayload shortKem = new EncryptedPayload(
-                payload.version(), payload.algorithm(), Base64.getEncoder().encodeToString(new byte[10]), payload.salt(),
-                payload.iv(), payload.ciphertext(), payload.aad());
-        assertThrows(CryptoException.class, () -> service.decrypt(keyPair.getPrivate(), shortKem));
-
-        // wrong IV length
-        EncryptedPayload shortIv = new EncryptedPayload(
-                payload.version(), payload.algorithm(), payload.kemCiphertext(), payload.salt(),
-                Base64.getEncoder().encodeToString(new byte[4]), payload.ciphertext(), payload.aad());
-        assertThrows(CryptoException.class, () -> service.decrypt(keyPair.getPrivate(), shortIv));
-
-        assertThrows(CryptoException.class, () -> service.decrypt(keyPair.getPrivate(), null));
+        // Act
+        // Assertions
+        assertThrows(CryptoException.class, () -> service.decrypt(privateKey, badBase64));
+        assertThrows(CryptoException.class, () -> service.decrypt(privateKey, shortKem));
+        assertThrows(CryptoException.class, () -> service.decrypt(privateKey, shortIv));
+        assertThrows(CryptoException.class, () -> service.decrypt(privateKey, null));
     }
 
     @Test
-    void encodedKeysCanBeDecodedAndUsed() {
+    void decodeKeys_ShouldReturnUsableKeys_WhenEncodedKeysAreValid() {
+        // Arrange
         KeyPair keyPair = service.generateKeyPair("ML-KEM-768");
         String publicKey = Base64.getEncoder().encodeToString(keyPair.getPublic().getEncoded());
         String privateKey = Base64.getEncoder().encodeToString(keyPair.getPrivate().getEncoded());
+        byte[] plaintext = "stateless round trip".getBytes(StandardCharsets.UTF_8);
 
-        var decodedPublic = service.decodePublicKey(publicKey);
-        var decodedPrivate = service.decodePrivateKey(privateKey);
+        // Act
+        PublicKey decodedPublic = service.decodePublicKey(publicKey);
+        PrivateKey decodedPrivate = service.decodePrivateKey(privateKey);
+
+        // Assertions
         assertEquals("ML-KEM-768", service.algorithmOf(decodedPublic));
         assertEquals("ML-KEM-768", service.algorithmOf(decodedPrivate));
-
-        byte[] plaintext = "stateless round trip".getBytes(StandardCharsets.UTF_8);
-        EncryptedPayload payload = service.encrypt(decodedPublic, plaintext, null);
-        assertArrayEquals(plaintext, service.decrypt(decodedPrivate, payload));
+        assertArrayEquals(plaintext, service.decrypt(decodedPrivate, service.encrypt(decodedPublic, plaintext, null)));
     }
 
     @Test
-    void invalidKeysAndAlgorithmsAreRejected() {
+    void generateKeyPair_ShouldThrowCryptoException_WhenAlgorithmIsUnsupported() {
+        // Arrange
+        // Act
+        // Assertions
         assertThrows(CryptoException.class, () -> service.generateKeyPair("RSA-2048"));
+    }
+
+    @Test
+    void decodePublicKey_ShouldThrowCryptoException_WhenKeyIsInvalid() {
+        // Arrange
+        String truncatedKey = Base64.getEncoder().encodeToString(new byte[32]);
+
+        // Act
+        // Assertions
         assertThrows(CryptoException.class, () -> service.decodePublicKey("not-base64!!"));
-        assertThrows(CryptoException.class, () -> service.decodePublicKey(Base64.getEncoder().encodeToString(new byte[32])));
-        assertThrows(CryptoException.class, () -> service.decodePrivateKey(""));
-        KeyPair keyPair = service.generateKeyPair("ML-KEM-768");
-        EncryptedPayload payload = service.encrypt(keyPair.getPublic(), "x".getBytes(StandardCharsets.UTF_8), null);
-        assertFalse(payload.ciphertext().isEmpty());
-    }
-
-    // --- Missing test cases added below ---
-
-    @Test
-    void encryptWithNullPublicKeyThrows() {
-        assertThrows(NullPointerException.class, () -> service.encrypt(null, "data".getBytes(StandardCharsets.UTF_8), null));
-    }
-
-    @Test
-    void encryptWithNullPlaintextThrows() {
-        KeyPair keyPair = service.generateKeyPair("ML-KEM-768");
-        assertThrows(NullPointerException.class, () -> service.encrypt(keyPair.getPublic(), null, null));
-    }
-
-    @Test
-    void decryptWithNullPrivateKeyThrows() {
-        assertThrows(NullPointerException.class, () -> service.decrypt(null, null));
-    }
-
-    @Test
-    void decodePublicKeyWithNullThrows() {
+        assertThrows(CryptoException.class, () -> service.decodePublicKey(truncatedKey));
         assertThrows(CryptoException.class, () -> service.decodePublicKey(null));
     }
 
     @Test
-    void decodePrivateKeyWithNullThrows() {
+    void decodePrivateKey_ShouldThrowCryptoException_WhenKeyIsInvalid() {
+        // Arrange
+        // Act
+        // Assertions
+        assertThrows(CryptoException.class, () -> service.decodePrivateKey(""));
         assertThrows(CryptoException.class, () -> service.decodePrivateKey(null));
+        String truncatedKey = Base64.getEncoder().encodeToString(new byte[32]);
+        assertThrows(CryptoException.class, () -> service.decodePrivateKey(truncatedKey));
     }
 
     @Test
-    void algorithmOfWithNonMlKemKeyThrows() {
-        Key rsaKey = new java.security.Key() {
+    void encrypt_ShouldThrowNullPointerException_WhenPublicKeyIsNull() {
+        // Arrange
+        byte[] plaintext = "data".getBytes(StandardCharsets.UTF_8);
+
+        // Act
+        // Assertions
+        assertThrows(NullPointerException.class, () -> service.encrypt(null, plaintext, null));
+    }
+
+    @Test
+    void encrypt_ShouldThrowNullPointerException_WhenPlaintextIsNull() {
+        // Arrange
+        PublicKey publicKey = service.generateKeyPair("ML-KEM-768").getPublic();
+
+        // Act
+        // Assertions
+        assertThrows(NullPointerException.class, () -> service.encrypt(publicKey, null, null));
+    }
+
+    @Test
+    void decrypt_ShouldThrowNullPointerException_WhenPrivateKeyIsNull() {
+        // Arrange
+        EncryptedPayload payload = encryptSample(service.generateKeyPair("ML-KEM-768").getPublic());
+
+        // Act
+        // Assertions
+        assertThrows(NullPointerException.class, () -> service.decrypt(null, payload));
+    }
+
+    @Test
+    void generateKeyPair_ShouldDefaultToMlKem768_WhenAlgorithmIsBlank() {
+        // Arrange
+        // Act
+        KeyPair keyPair = service.generateKeyPair(" ");
+
+        // Assertions
+        assertEquals("ML-KEM-768", service.algorithmOf(keyPair.getPublic()));
+    }
+
+    @Test
+    void decrypt_ShouldThrowCryptoException_WhenHeaderFieldsAreInvalid() {
+        // Arrange
+        KeyPair keyPair = service.generateKeyPair("ML-KEM-768");
+        EncryptedPayload payload = encryptSample(keyPair.getPublic());
+        EncryptedPayload noAlgorithm = new EncryptedPayload(payload.version(), null, payload.kemCiphertext(), payload.salt(), payload.iv(), payload.ciphertext(), payload.aad());
+        EncryptedPayload unknownKem = new EncryptedPayload(payload.version(), "ML-KEM-999/AES-256-GCM/HKDF-SHA256", payload.kemCiphertext(), payload.salt(), payload.iv(), payload.ciphertext(), payload.aad());
+        EncryptedPayload shortSalt = new EncryptedPayload(payload.version(), payload.algorithm(), payload.kemCiphertext(), Base64.getEncoder().encodeToString(new byte[4]), payload.iv(), payload.ciphertext(), payload.aad());
+        EncryptedPayload shortCiphertext = withCiphertext(payload, Base64.getEncoder().encodeToString(new byte[4]));
+        EncryptedPayload noAad = new EncryptedPayload(payload.version(), payload.algorithm(), payload.kemCiphertext(), payload.salt(), payload.iv(), payload.ciphertext(), null);
+        PrivateKey privateKey = keyPair.getPrivate();
+
+        // Act
+        // Assertions
+        for (EncryptedPayload invalid : List.of(noAlgorithm, unknownKem, shortSalt, shortCiphertext, noAad)) {
+            assertThrows(CryptoException.class, () -> service.decrypt(privateKey, invalid));
+        }
+    }
+
+    @Test
+    void cryptoOperations_ShouldThrowCryptoException_WhenProviderLacksMlKem() {
+        // Arrange
+        PqHybridEncryptionService broken = new PqHybridEncryptionService(new Provider("EMPTY", "1.0", "no algorithms") {
+        });
+        KeyPair keyPair = service.generateKeyPair("ML-KEM-768");
+        EncryptedPayload payload = encryptSample(keyPair.getPublic());
+        PublicKey publicKey = keyPair.getPublic();
+        PrivateKey privateKey = keyPair.getPrivate();
+
+        // Act
+        // Assertions
+        assertThrows(CryptoException.class, () -> broken.generateKeyPair(null));
+        assertThrows(CryptoException.class, () -> broken.encrypt(publicKey, new byte[0], null));
+        assertThrows(CryptoException.class, () -> broken.decrypt(privateKey, payload));
+    }
+
+    @Test
+    void cryptoOperations_ShouldThrowCryptoException_WhenAesCipherIsUnavailable() {
+        // Arrange
+        KeyPair keyPair = service.generateKeyPair("ML-KEM-768");
+        EncryptedPayload payload = encryptSample(keyPair.getPublic());
+        PublicKey publicKey = keyPair.getPublic();
+        PrivateKey privateKey = keyPair.getPrivate();
+
+        try (MockedStatic<Cipher> cipher = mockStatic(Cipher.class)) {
+            cipher.when(() -> Cipher.getInstance(anyString())).thenThrow(new NoSuchAlgorithmException("AES unavailable"));
+
+            // Act
+            // Assertions
+            assertThrows(CryptoException.class, () -> service.encrypt(publicKey, new byte[0], null));
+            assertThrows(CryptoException.class, () -> service.decrypt(privateKey, payload));
+        }
+    }
+
+    @Test
+    void algorithmOf_ShouldThrowCryptoException_WhenKeyIsNotMlKem() {
+        // Arrange
+        Key rsaKey = new Key() {
             @Override
             public String getAlgorithm() {
                 return "RSA";
@@ -296,11 +434,9 @@ class PqHybridEncryptionServiceTest {
                 return new byte[0];
             }
         };
-        assertThrows(CryptoException.class, () -> service.algorithmOf(rsaKey));
-    }
 
-    private static EncryptedPayload withCiphertext(EncryptedPayload payload, String ciphertext) {
-        return new EncryptedPayload(payload.version(), payload.algorithm(), payload.kemCiphertext(),
-                payload.salt(), payload.iv(), ciphertext, payload.aad());
+        // Act
+        // Assertions
+        assertThrows(CryptoException.class, () -> service.algorithmOf(rsaKey));
     }
 }

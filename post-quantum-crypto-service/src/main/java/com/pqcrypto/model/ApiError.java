@@ -21,9 +21,11 @@ public record ApiError(
         String message,
 
         @Schema(description = "Field-level validation errors, keyed by JSON field name; empty when not a validation failure",
-                example = "{\"plaintext\":\"plaintext must not be blank\"}")
-        Map<String, String> fieldErrors
-) {
+                example = """
+                        {"plaintext":"plaintext must not be blank"}
+                        """)
+        Map<String, String> fieldErrors) {
+
     public static ApiError of(int status, String error, String message) {
         return new ApiError(Instant.now(), status, error, message, Map.of());
     }

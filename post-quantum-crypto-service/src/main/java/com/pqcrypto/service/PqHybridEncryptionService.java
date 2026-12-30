@@ -15,28 +15,16 @@ import javax.crypto.KEM;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
-import java.io.ByteArrayOutputStream;
-import java.io.DataOutputStream;
-import java.io.IOException;
-import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
-import java.security.InvalidKeyException;
-import java.security.Key;
-import java.security.KeyFactory;
-import java.security.KeyPair;
-import java.security.KeyPairGenerator;
-import java.security.NoSuchAlgorithmException;
-import java.security.PrivateKey;
-import java.security.Provider;
-import java.security.PublicKey;
-import java.security.SecureRandom;
+import java.security.*;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -63,7 +51,7 @@ public class PqHybridEncryptionService {
 
     public static final String KEY_TYPE = "ML-KEM";
     public static final String DEFAULT_ALGORITHM = "ML-KEM-768";
-    public static final List<String> SUPPORTED_ALGORITHMS = List.of("ML-KEM-512", "ML-KEM-768", "ML-KEM-1024");
+    public static final List<String> SUPPORTED_ALGORITHMS = List.of("ML-KEM-512", DEFAULT_ALGORITHM, "ML-KEM-1024");
     public static final String HYBRID_SCHEME = "ML-KEM + HKDF-SHA256 + AES-256-GCM";
     public static final String KDF = "HKDF-SHA256";
     public static final String AEAD = "AES-256-GCM";
@@ -77,6 +65,10 @@ public class PqHybridEncryptionService {
     private static final int GCM_TAG_BITS = 128;
     private static final int GCM_TAG_BYTES = GCM_TAG_BITS / 8;
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final Map<String, MLKEMParameterSpec> PARAMETER_SPECS = Map.of(
+            "ML-KEM-512", MLKEMParameterSpec.ml_kem_512,
+            DEFAULT_ALGORITHM, MLKEMParameterSpec.ml_kem_768,
+            "ML-KEM-1024", MLKEMParameterSpec.ml_kem_1024);
 
     private final Provider provider;
 
@@ -84,12 +76,89 @@ public class PqHybridEncryptionService {
         this.provider = Objects.requireNonNull(provider, "provider");
     }
 
-    /** Generates an ML-KEM key pair. {@code algorithm} defaults to ML-KEM-768 when null/blank. */
+    public static String encode(byte[] bytes) {
+        return Base64.getEncoder().encodeToString(bytes);
+    }
+
+    private static byte[] decode(String base64, String field) {
+        if (base64 == null || base64.isBlank()) {
+            throw new CryptoException("Missing required field: " + field);
+        }
+        try {
+            return Base64.getDecoder().decode(base64);
+        } catch (IllegalArgumentException e) {
+            throw new CryptoException("Field '" + field + "' is not valid Base64", e);
+        }
+    }
+
+    private static byte[] randomBytes(int length) {
+        byte[] bytes = new byte[length];
+        RANDOM.nextBytes(bytes);
+        return bytes;
+    }
+
+    private static byte[] deriveAesKey(byte[] sharedSecret, byte[] salt, String payloadAlgorithm) {
+        byte[] info = ("pq-hybrid-v1|" + payloadAlgorithm).getBytes(StandardCharsets.US_ASCII);
+        HKDFBytesGenerator hkdf = new HKDFBytesGenerator(new SHA256Digest());
+        hkdf.init(new HKDFParameters(sharedSecret, salt, info));
+        byte[] key = new byte[AES_KEY_BYTES];
+        hkdf.generateBytes(key, 0, key.length);
+        return key;
+    }
+
+    /**
+     * Length-prefixed encoding of all authenticated fields. Length prefixes make the
+     * binding unambiguous regardless of field contents.
+     */
+    private static byte[] buildAad(String payloadAlgorithm, byte[] kemCiphertext, byte[] salt, byte[] iv, String aad) {
+        byte[][] fields = {
+                payloadAlgorithm.getBytes(StandardCharsets.US_ASCII),
+                kemCiphertext,
+                salt,
+                iv,
+                aad.getBytes(StandardCharsets.UTF_8)
+        };
+        ByteBuffer buffer = ByteBuffer.allocate(Arrays.stream(fields).mapToInt(field -> Integer.BYTES + field.length).sum());
+        for (byte[] field : fields) {
+            buffer.putInt(field.length).put(field);
+        }
+        return buffer.array();
+    }
+
+    private static String payloadAlgorithm(String kemAlgorithm) {
+        return kemAlgorithm + PAYLOAD_ALGORITHM_SUFFIX;
+    }
+
+    private static String parseKemAlgorithm(String payloadAlgorithm) {
+        if (payloadAlgorithm == null || !payloadAlgorithm.endsWith(PAYLOAD_ALGORITHM_SUFFIX)) {
+            throw new CryptoException("Unsupported payload algorithm: " + payloadAlgorithm);
+        }
+        String kemAlgorithm = payloadAlgorithm.substring(0, payloadAlgorithm.length() - PAYLOAD_ALGORITHM_SUFFIX.length());
+        if (!SUPPORTED_ALGORITHMS.contains(kemAlgorithm)) {
+            throw new CryptoException("Unsupported payload algorithm: " + payloadAlgorithm);
+        }
+        return kemAlgorithm;
+    }
+
+    private static String normalizeAlgorithm(String algorithm) {
+        if (algorithm == null || algorithm.isBlank()) {
+            return DEFAULT_ALGORITHM;
+        }
+        String normalized = algorithm.trim().toUpperCase(Locale.ROOT);
+        if (!SUPPORTED_ALGORITHMS.contains(normalized)) {
+            throw new CryptoException("Unsupported ML-KEM algorithm '" + algorithm + "'. Supported: " + SUPPORTED_ALGORITHMS);
+        }
+        return normalized;
+    }
+
+    /**
+     * Generates an ML-KEM key pair. {@code algorithm} defaults to ML-KEM-768 when null/blank.
+     */
     public KeyPair generateKeyPair(String algorithm) {
         String normalized = normalizeAlgorithm(algorithm);
         try {
             KeyPairGenerator generator = KeyPairGenerator.getInstance(KEY_TYPE, provider);
-            generator.initialize(parameterSpec(normalized), RANDOM);
+            generator.initialize(PARAMETER_SPECS.get(normalized), RANDOM);
             return generator.generateKeyPair();
         } catch (GeneralSecurityException e) {
             throw new CryptoException("ML-KEM key pair generation failed", e);
@@ -123,9 +192,8 @@ public class PqHybridEncryptionService {
 
         byte[] salt = randomBytes(SALT_BYTES);
         byte[] iv = randomBytes(IV_BYTES);
-        byte[] aesKey = null;
+        byte[] aesKey = deriveAesKey(sharedSecret, salt, payloadAlgorithm);
         try {
-            aesKey = deriveAesKey(sharedSecret, salt, payloadAlgorithm);
             Cipher cipher = Cipher.getInstance(AES_TRANSFORMATION);
             cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(aesKey, "AES"), new GCMParameterSpec(GCM_TAG_BITS, iv));
             cipher.updateAAD(buildAad(payloadAlgorithm, kemCiphertext, salt, iv, aadValue));
@@ -144,9 +212,7 @@ public class PqHybridEncryptionService {
             throw new CryptoException("Hybrid encryption failed", e);
         } finally {
             Arrays.fill(sharedSecret, (byte) 0);
-            if (aesKey != null) {
-                Arrays.fill(aesKey, (byte) 0);
-            }
+            Arrays.fill(aesKey, (byte) 0);
         }
     }
 
@@ -200,27 +266,26 @@ public class PqHybridEncryptionService {
             throw new CryptoException("ML-KEM decapsulation failed", e);
         }
 
-        byte[] aesKey = null;
+        byte[] aesKey = deriveAesKey(sharedSecret, salt, payloadAlgorithm);
         try {
-            aesKey = deriveAesKey(sharedSecret, salt, payloadAlgorithm);
             Cipher cipher = Cipher.getInstance(AES_TRANSFORMATION);
             cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(aesKey, "AES"), new GCMParameterSpec(GCM_TAG_BITS, iv));
             cipher.updateAAD(buildAad(payloadAlgorithm, kemCiphertext, salt, iv, aadValue));
             return cipher.doFinal(ciphertext);
-        } catch (AEADBadTagException e) {
+        } catch (AEADBadTagException _) {
             // Do not leak whether the key, AAD or ciphertext was wrong.
             throw new CryptoException("Decryption failed: authentication tag mismatch (wrong key or tampered payload)");
         } catch (GeneralSecurityException e) {
             throw new CryptoException("Hybrid decryption failed", e);
         } finally {
             Arrays.fill(sharedSecret, (byte) 0);
-            if (aesKey != null) {
-                Arrays.fill(aesKey, (byte) 0);
-            }
+            Arrays.fill(aesKey, (byte) 0);
         }
     }
 
-    /** Decodes a Base64 X.509 SubjectPublicKeyInfo into an ML-KEM public key. */
+    /**
+     * Decodes a Base64 X.509 SubjectPublicKeyInfo into an ML-KEM public key.
+     */
     public PublicKey decodePublicKey(String base64) {
         byte[] der = decode(base64, "publicKey");
         try {
@@ -230,7 +295,9 @@ public class PqHybridEncryptionService {
         }
     }
 
-    /** Decodes a Base64 PKCS#8 PrivateKeyInfo into an ML-KEM private key. */
+    /**
+     * Decodes a Base64 PKCS#8 PrivateKeyInfo into an ML-KEM private key.
+     */
     public PrivateKey decodePrivateKey(String base64) {
         byte[] der = decode(base64, "privateKey");
         try {
@@ -240,101 +307,13 @@ public class PqHybridEncryptionService {
         }
     }
 
-    /** Returns the canonical ML-KEM algorithm name of a key, e.g. {@code ML-KEM-768}. */
+    /**
+     * Returns the canonical ML-KEM algorithm name of a key, e.g. {@code ML-KEM-768}.
+     */
     public String algorithmOf(Key key) {
         if (key instanceof MLKEMKey mlkemKey) {
             return mlkemKey.getParameterSpec().getName();
         }
         throw new CryptoException("Unsupported key: expected an ML-KEM key");
-    }
-
-    public static String encode(byte[] bytes) {
-        return Base64.getEncoder().encodeToString(bytes);
-    }
-
-    private static byte[] decode(String base64, String field) {
-        if (base64 == null || base64.isBlank()) {
-            throw new CryptoException("Missing required field: " + field);
-        }
-        try {
-            return Base64.getDecoder().decode(base64);
-        } catch (IllegalArgumentException e) {
-            throw new CryptoException("Field '" + field + "' is not valid Base64", e);
-        }
-    }
-
-    private static byte[] randomBytes(int length) {
-        byte[] bytes = new byte[length];
-        RANDOM.nextBytes(bytes);
-        return bytes;
-    }
-
-    private static byte[] deriveAesKey(byte[] sharedSecret, byte[] salt, String payloadAlgorithm) {
-        byte[] info = ("pq-hybrid-v1|" + payloadAlgorithm).getBytes(StandardCharsets.US_ASCII);
-        HKDFBytesGenerator hkdf = new HKDFBytesGenerator(new SHA256Digest());
-        hkdf.init(new HKDFParameters(sharedSecret, salt, info));
-        byte[] key = new byte[AES_KEY_BYTES];
-        hkdf.generateBytes(key, 0, key.length);
-        return key;
-    }
-
-    /**
-     * Length-prefixed encoding of all authenticated fields. Length prefixes make the
-     * binding unambiguous regardless of field contents.
-     */
-    private static byte[] buildAad(String payloadAlgorithm, byte[] kemCiphertext, byte[] salt, byte[] iv, String aad) {
-        try {
-            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-            DataOutputStream out = new DataOutputStream(buffer);
-            writeField(out, payloadAlgorithm.getBytes(StandardCharsets.US_ASCII));
-            writeField(out, kemCiphertext);
-            writeField(out, salt);
-            writeField(out, iv);
-            writeField(out, aad.getBytes(StandardCharsets.UTF_8));
-            out.flush();
-            return buffer.toByteArray();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
-
-    private static void writeField(DataOutputStream out, byte[] value) throws IOException {
-        out.writeInt(value.length);
-        out.write(value);
-    }
-
-    private static String payloadAlgorithm(String kemAlgorithm) {
-        return kemAlgorithm + PAYLOAD_ALGORITHM_SUFFIX;
-    }
-
-    private static String parseKemAlgorithm(String payloadAlgorithm) {
-        if (payloadAlgorithm == null || !payloadAlgorithm.endsWith(PAYLOAD_ALGORITHM_SUFFIX)) {
-            throw new CryptoException("Unsupported payload algorithm: " + payloadAlgorithm);
-        }
-        String kemAlgorithm = payloadAlgorithm.substring(0, payloadAlgorithm.length() - PAYLOAD_ALGORITHM_SUFFIX.length());
-        if (!SUPPORTED_ALGORITHMS.contains(kemAlgorithm)) {
-            throw new CryptoException("Unsupported payload algorithm: " + payloadAlgorithm);
-        }
-        return kemAlgorithm;
-    }
-
-    private static String normalizeAlgorithm(String algorithm) {
-        if (algorithm == null || algorithm.isBlank()) {
-            return DEFAULT_ALGORITHM;
-        }
-        String normalized = algorithm.trim().toUpperCase(Locale.ROOT);
-        if (!SUPPORTED_ALGORITHMS.contains(normalized)) {
-            throw new CryptoException("Unsupported ML-KEM algorithm '" + algorithm + "'. Supported: " + SUPPORTED_ALGORITHMS);
-        }
-        return normalized;
-    }
-
-    private static MLKEMParameterSpec parameterSpec(String algorithm) {
-        return switch (algorithm) {
-            case "ML-KEM-512" -> MLKEMParameterSpec.ml_kem_512;
-            case "ML-KEM-768" -> MLKEMParameterSpec.ml_kem_768;
-            case "ML-KEM-1024" -> MLKEMParameterSpec.ml_kem_1024;
-            default -> throw new CryptoException("Unsupported ML-KEM algorithm: " + algorithm);
-        };
     }
 }

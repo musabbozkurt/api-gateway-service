@@ -24,17 +24,33 @@ public class KeyRegistryService {
 
     public static final String TYPE_ML_KEM = "ML-KEM";
     public static final String TYPE_ML_DSA = "ML-DSA";
-
-    private record StoredKey(String keyId, String type, String algorithm, KeyPair keyPair, Instant createdAt) {
-    }
-
     private final Map<String, StoredKey> keys = new ConcurrentHashMap<>();
+
     private final PqHybridEncryptionService encryptionService;
     private final MlDsaSignatureService signatureService;
 
     public KeyRegistryService(PqHybridEncryptionService encryptionService, MlDsaSignatureService signatureService) {
         this.encryptionService = encryptionService;
         this.signatureService = signatureService;
+    }
+
+    private static String normalizeType(String requestedType) {
+        if (!hasText(requestedType)) {
+            return TYPE_ML_KEM;
+        }
+        String type = requestedType.trim().toUpperCase(Locale.ROOT);
+        if (!TYPE_ML_KEM.equals(type) && !TYPE_ML_DSA.equals(type)) {
+            throw new CryptoException("Unsupported key type '" + requestedType + "'. Supported: ML-KEM, ML-DSA");
+        }
+        return type;
+    }
+
+    private static String encodeKey(java.security.Key key) {
+        return Base64.getEncoder().encodeToString(key.getEncoded());
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 
     /**
@@ -143,22 +159,6 @@ public class KeyRegistryService {
         return stored;
     }
 
-    private static String normalizeType(String requestedType) {
-        if (!hasText(requestedType)) {
-            return TYPE_ML_KEM;
-        }
-        String type = requestedType.trim().toUpperCase(Locale.ROOT);
-        if (!TYPE_ML_KEM.equals(type) && !TYPE_ML_DSA.equals(type)) {
-            throw new CryptoException("Unsupported key type '" + requestedType + "'. Supported: ML-KEM, ML-DSA");
-        }
-        return type;
-    }
-
-    private static String encodeKey(java.security.Key key) {
-        return Base64.getEncoder().encodeToString(key.getEncoded());
-    }
-
-    private static boolean hasText(String value) {
-        return value != null && !value.isBlank();
+    private record StoredKey(String keyId, String type, String algorithm, KeyPair keyPair, Instant createdAt) {
     }
 }

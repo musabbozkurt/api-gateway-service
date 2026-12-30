@@ -30,6 +30,8 @@ services:
         condition: service_started
       payment-service:
         condition: service_started
+      post-quantum-crypto-service:
+        condition: service_started
       redis-insight-service:
         condition: service_started
       redis-service:
@@ -193,6 +195,29 @@ services:
         condition: service_started
       spring-config-server:
         condition: service_healthy
+    environment:
+      <<: *java-opts
+      EUREKA_CLIENT_SERVICE_URL: http://service-registry:8761/eureka
+      OTEL_EXPORTER_OTLP_LOGS_URL: http://grafana-lgtm:4318/v1/logs
+      OTEL_EXPORTER_OTLP_METRICS_URL: http://grafana-lgtm:4318/v1/metrics
+      OTEL_EXPORTER_OTLP_TRACES_URL: http://grafana-lgtm:4318/v1/traces
+    profiles:
+      - ${SERVICE_START_PROFILE}
+    networks:
+      - mb-network
+    restart: on-failure
+
+  post-quantum-crypto-service:
+    build:
+      context: .
+      dockerfile: post-quantum-crypto-service/Dockerfile
+    ports:
+      - "8086:8086"
+    depends_on:
+      grafana-lgtm:
+        condition: service_healthy
+      service-registry:
+        condition: service_started
     environment:
       <<: *java-opts
       EUREKA_CLIENT_SERVICE_URL: http://service-registry:8761/eureka

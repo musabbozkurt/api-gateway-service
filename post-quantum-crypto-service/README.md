@@ -56,6 +56,8 @@ src/main/java/com/pqcrypto/
 ├── PqCryptoApplication.java
 ├── config/CryptoConfig.java                # BouncyCastleProvider bean (no global JCE mutation)
 ├── config/OpenApiConfig.java               # OpenAPI info, tag descriptions
+├── config/WebMvcConfig.java                # "/" -> Swagger UI
+├── config/InstallOpenTelemetryAppender.java # ships logs over OTLP
 ├── controller/PqCryptoController.java      # REST API + springdoc annotations
 ├── controller/GlobalExceptionHandler.java  # JSON errors (400 / 404)
 ├── service/PqHybridEncryptionService.java  # ML-KEM + HKDF + AES-GCM
@@ -63,7 +65,7 @@ src/main/java/com/pqcrypto/
 ├── service/KeyRegistryService.java         # in-memory key registry
 ├── service/CryptoException.java, KeyNotFoundException.java
 └── model/                                  # request/response records, @Schema descriptions
-src/main/resources/application.properties
+src/main/resources/application.yml
 src/test/java/...                           # 63 tests (unit + MockMvc integration + OpenAPI/Swagger UI)
 ```
 
@@ -77,9 +79,15 @@ src/test/java/...                           # 63 tests (unit + MockMvc integrati
 ```bash
 mvn test                 # 63 tests
 mvn package              # bootable jar: target/post-quantum-crypto-service-0.0.1-SNAPSHOT.jar
-java -jar target/post-quantum-crypto-service-0.0.1-SNAPSHOT.jar   # Swagger UI: http://localhost:8080/
-# or: mvn spring-boot:run
+java -jar target/post-quantum-crypto-service-0.0.1-SNAPSHOT.jar   # Swagger UI: http://localhost:8086/
+# or: mvn spring-boot:run   (./mvnw works too)
+# Docker (from the repo root): docker compose --profile start_application up -d --build post-quantum-crypto-service
 ```
+
+The service registers with Eureka (`service-registry`) and exports metrics, traces and logs over OTLP, like the other
+services. Through the API gateway it is available under <http://localhost:8080/post-quantum-crypto/api/pq/algorithms>,
+and its API appears in the gateway Swagger UI. The gateway never captures or logs bodies for this route
+(`logging.request.sensitivePaths`).
 
 > **Older JDK fallback:** a Maven profile (`older-jdk-fallback`, active for JDK < 27) lowers the
 > bytecode target to 25 so the project can still be compiled and tested on JDK 25. The main build
@@ -88,25 +96,22 @@ java -jar target/post-quantum-crypto-service-0.0.1-SNAPSHOT.jar   # Swagger UI: 
 Run the end-to-end check against a running server (PowerShell):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\smoke-test.ps1 -BaseUrl http://localhost:8080
+powershell -ExecutionPolicy Bypass -File scripts\smoke-test.ps1 -BaseUrl http://localhost:8086
 ```
 
 ---
 
 ## Swagger UI / OpenAPI
 
-Swagger UI is the **default page** of the application: just open <http://localhost:8080/>.
-`springdoc.swagger-ui.path=/` in `application.properties` makes the root URL redirect to
-`/swagger-ui/index.html`.
+Swagger UI is the **default page** of the application: just open <http://localhost:8086/>,
+which redirects to `/swagger-ui.html` and then `/swagger-ui/index.html`.
 
-| URL                                                | What                                                                                    |
-|----------------------------------------------------|-----------------------------------------------------------------------------------------|
-| <http://localhost:8080/>                           | Interactive Swagger UI (redirects to `/swagger-ui/index.html`)                          |
-| <http://localhost:8080/v3/api-docs>                | OpenAPI 3.1 document as JSON (importable into Postman, Insomnia, code generators, etc.) |
-| <http://localhost:8080/v3/api-docs.yaml>           | Same document as YAML                                                                   |
-| <http://localhost:8080/v3/api-docs/swagger-config> | Swagger UI bootstrap config                                                             |
-
-Prefer the classic URL instead? Set `springdoc.swagger-ui.path=/swagger-ui.html` (then `/` is unused).
+| URL                                                                 | What                                                                                    |
+|---------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
+| <http://localhost:8086/>                                            | Interactive Swagger UI (redirects to `/swagger-ui/index.html`)                          |
+| <http://localhost:8086/post-quantum-crypto/api-docs>                | OpenAPI 3.1 document as JSON (importable into Postman, Insomnia, code generators, etc.) |
+| <http://localhost:8086/post-quantum-crypto/api-docs.yaml>           | Same document as YAML                                                                   |
+| <http://localhost:8086/post-quantum-crypto/api-docs/swagger-config> | Swagger UI bootstrap config                                                             |
 
 The documentation is generated from the code with **springdoc-openapi 3.3.1** (the Spring Boot 4 line):
 
@@ -123,11 +128,14 @@ The documentation is generated from the code with **springdoc-openapi 3.3.1** (t
 - The generated document is covered by `OpenApiDocumentationTest` (paths, tags, summaries,
   response schemas, model descriptions, Swagger UI availability).
 
-Disable the docs in production (properties in `application.properties`):
+Disable the docs in production (in `application.yml`):
 
-```properties
-springdoc.api-docs.enabled=false
-springdoc.swagger-ui.enabled=false
+```yaml
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
 ```
 
 ---
@@ -152,7 +160,7 @@ Errors are JSON: `{"timestamp": "...", "status": 400, "error": "Bad Request", "m
 ### Curl walkthrough
 
 ```bash
-BASE=http://localhost:8080/api/pq
+BASE=http://localhost:8086/api/pq
 
 # 1. Generate an ML-KEM-768 key pair (privateKey is returned ONLY here)
 curl -s -X POST $BASE/keys -H 'Content-Type: application/json' \

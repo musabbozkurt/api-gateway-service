@@ -2,6 +2,8 @@ package com.pqcrypto.controller;
 
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -9,9 +11,12 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.util.regex.Pattern;
+
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -25,8 +30,15 @@ class PqCryptoControllerTest {
     @Autowired
     private MockMvc mockMvc;
 
+    private static String read(String json, String path) {
+        return JsonPath.read(json, path);
+    }
+
     @Test
-    void algorithmsEndpointDescribesSchemes() throws Exception {
+    void getAlgorithms_ShouldDescribeSupportedSchemes_WhenCalled() throws Exception {
+        // Arrange
+        // Act
+        // Assertions
         mockMvc.perform(get("/api/pq/algorithms"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.kem").value("ML-KEM"))
@@ -39,7 +51,10 @@ class PqCryptoControllerTest {
     }
 
     @Test
-    void emptyBodyGeneratesDefaultMlKem768Key() throws Exception {
+    void generateKey_ShouldCreateMlKem768Key_WhenBodyIsEmpty() throws Exception {
+        // Arrange
+        // Act
+        // Assertions
         mockMvc.perform(post("/api/pq/keys"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.type").value("ML-KEM"))
@@ -50,10 +65,17 @@ class PqCryptoControllerTest {
     }
 
     @Test
-    void generateKeyWithMlDsa44() throws Exception {
+    void generateKey_ShouldCreateSignatureKey_WhenMlDsa44IsRequested() throws Exception {
+        // Arrange
+        String body = """
+                {"type":"ML-DSA","algorithm":"ML-DSA-44"}
+                """;
+
+        // Act
+        // Assertions
         mockMvc.perform(post("/api/pq/keys")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"type\":\"ML-DSA\",\"algorithm\":\"ML-DSA-44\"}"))
+                        .content(body))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.type").value("ML-DSA"))
                 .andExpect(jsonPath("$.algorithm").value("ML-DSA-44"))
@@ -62,139 +84,139 @@ class PqCryptoControllerTest {
     }
 
     @Test
-    void generateKeyWithInvalidTypeReturnsBadRequest() throws Exception {
+    void generateKey_ShouldReturnBadRequest_WhenTypeIsUnsupported() throws Exception {
+        // Arrange
+        String body = """
+                {"type":"RSA","algorithm":"RSA-2048"}
+                """;
+
+        // Act
+        // Assertions
         mockMvc.perform(post("/api/pq/keys")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"type\":\"RSA\",\"algorithm\":\"RSA-2048\"}"))
+                        .content(body))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Unsupported key type")));
+                .andExpect(jsonPath("$.message").value(containsString("Unsupported key type")));
     }
 
     @Test
-    void encryptAndDecryptByStoredKeyId() throws Exception {
-        String created = createKey("{\"type\":\"ML-KEM\",\"algorithm\":\"ML-KEM-768\"}");
-        String keyId = read(created, "$.keyId");
+    void generateKey_ShouldReturnBadRequest_WhenAlgorithmIsUnsupported() throws Exception {
+        // Arrange
+        String body = """
+                {"type":"ML-KEM","algorithm":"RSA-2048"}
+                """;
 
-        String payload = encrypt("{\"keyId\":\"" + keyId + "\",\"plaintext\":\"hello post-quantum world\",\"aad\":\"order-1234\"}");
-        assertEquals(1, (Integer) JsonPath.read(payload, "$.version"));
-        assertEquals("ML-KEM-768/AES-256-GCM/HKDF-SHA256", JsonPath.read(payload, "$.algorithm"));
-        assertEquals("order-1234", JsonPath.read(payload, "$.aad"));
-        assertEquals("hello post-quantum world", decrypt(keyId, payload, "$.plaintext"));
-        assertEquals("ML-KEM-768/AES-256-GCM/HKDF-SHA256", JsonPath.read(payload, "$.algorithm"));
-    }
-
-    @Test
-    void encryptWithMlKem512RoundTrip() throws Exception {
-        String created = createKey("{\"type\":\"ML-KEM\",\"algorithm\":\"ML-KEM-512\"}");
-        String keyId = read(created, "$.keyId");
-
-        String payload = encrypt("{\"keyId\":\"" + keyId + "\",\"plaintext\":\"ml-kem-512 test\"}");
-        assertEquals("ML-KEM-512/AES-256-GCM/HKDF-SHA256", JsonPath.read(payload, "$.algorithm"));
-        assertEquals("ml-kem-512 test", decrypt(keyId, payload, "$.plaintext"));
-    }
-
-    @Test
-    void encryptWithMlKem1024RoundTrip() throws Exception {
-        String created = createKey("{\"type\":\"ML-KEM\",\"algorithm\":\"ML-KEM-1024\"}");
-        String keyId = read(created, "$.keyId");
-
-        String payload = encrypt("{\"keyId\":\"" + keyId + "\",\"plaintext\":\"ml-kem-1024 test\"}");
-        assertEquals("ML-KEM-1024/AES-256-GCM/HKDF-SHA256", JsonPath.read(payload, "$.algorithm"));
-        assertEquals("ml-kem-1024 test", decrypt(keyId, payload, "$.plaintext"));
-    }
-
-    @Test
-    void encryptWithRawPublicKeyAndDecryptWithRawPrivateKey() throws Exception {
-        String created = createKey("{\"type\":\"ML-KEM\",\"algorithm\":\"ML-KEM-768\"}");
-        String publicKey = read(created, "$.publicKey");
-        String privateKey = read(created, "$.privateKey");
-
-        String payload = encrypt("{\"publicKey\":\"" + publicKey + "\",\"plaintext\":\"stateless path\"}");
-
-        MvcResult result = mockMvc.perform(post("/api/pq/decrypt")
+        // Act
+        // Assertions
+        mockMvc.perform(post("/api/pq/keys")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"privateKey\":\"" + privateKey + "\",\"payload\":" + payload + "}"))
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(containsString("Unsupported ML-KEM algorithm")));
+    }
+
+    @Test
+    void getKey_ShouldNotExposePrivateKey_WhenKeyExists() throws Exception {
+        // Arrange
+        String keyId = read(createKey("""
+                {"type":"ML-KEM","algorithm":"ML-KEM-768"}
+                """), "$.keyId");
+
+        // Act
+        // Assertions
+        mockMvc.perform(get("/api/pq/keys/" + keyId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.plaintext").value("stateless path"))
-                .andReturn();
-        assertEquals("stateless path", JsonPath.read(result.getResponse().getContentAsString(), "$.plaintext"));
+                .andExpect(jsonPath("$.keyId").value(keyId))
+                .andExpect(jsonPath("$.algorithm").value("ML-KEM-768"))
+                .andExpect(jsonPath("$.publicKey").isNotEmpty())
+                .andExpect(jsonPath("$.privateKey").doesNotExist());
     }
 
     @Test
-    void encryptWithBothKeyIdAndPublicKeyUsesKeyId() throws Exception {
-        String created = createKey("{\"type\":\"ML-KEM\",\"algorithm\":\"ML-KEM-768\"}");
-        String keyId = read(created, "$.keyId");
-        String publicKey = read(created, "$.publicKey");
-
-        String payload = encrypt("{\"keyId\":\"" + keyId + "\",\"publicKey\":\"" + publicKey + "\",\"plaintext\":\"keyId wins\"}");
-        assertEquals("keyId wins", decrypt(keyId, payload, "$.plaintext"));
-    }
-
-    @Test
-    void decryptWithTamperedCiphertextReturnsBadRequest() throws Exception {
-        String created = createKey("{\"type\":\"ML-KEM\",\"algorithm\":\"ML-KEM-768\"}");
-        String keyId = read(created, "$.keyId");
-        String payload = encrypt("{\"keyId\":\"" + keyId + "\",\"plaintext\":\"do not tamper\"}");
-
-        String ciphertext = JsonPath.read(payload, "$.ciphertext");
-        char first = ciphertext.charAt(0);
-        char replacement = first == 'A' ? 'B' : 'A';
-        String tamperedCiphertext = replacement + ciphertext.substring(1);
-        String tamperedPayload = payload.replaceFirst(
-                "\"ciphertext\":\"" + java.util.regex.Pattern.quote(ciphertext) + "\"",
-                "\"ciphertext\":\"" + tamperedCiphertext + "\"");
-        assertTrue(!tamperedPayload.equals(payload), "ciphertext should have been replaced");
-
-        mockMvc.perform(post("/api/pq/decrypt")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"keyId\":\"" + keyId + "\",\"payload\":" + tamperedPayload + "}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("authentication tag mismatch")));
-    }
-
-    @Test
-    void decryptWithTamperedAadReturnsBadRequest() throws Exception {
-        String created = createKey("{\"type\":\"ML-KEM\",\"algorithm\":\"ML-KEM-768\"}");
-        String keyId = read(created, "$.keyId");
-        String payload = encrypt("{\"keyId\":\"" + keyId + "\",\"plaintext\":\"bound\",\"aad\":\"tenant-A\"}");
-        String tamperedPayload = payload.replace("\"aad\":\"tenant-A\"", "\"aad\":\"tenant-B\"");
-
-        mockMvc.perform(post("/api/pq/decrypt")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"keyId\":\"" + keyId + "\",\"payload\":" + tamperedPayload + "}"))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
-    void decryptWithWrongKeyReturnsBadRequest() throws Exception {
-        String firstKey = read(createKey("{}"), "$.keyId");
-        String secondKey = read(createKey("{}"), "$.keyId");
-        String payload = encrypt("{\"keyId\":\"" + firstKey + "\",\"plaintext\":\"for first key only\"}");
-
-        mockMvc.perform(post("/api/pq/decrypt")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"keyId\":\"" + secondKey + "\",\"payload\":" + payload + "}"))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
-    void unknownKeyIdReturnsNotFound() throws Exception {
+    void getKey_ShouldReturnNotFound_WhenKeyIdIsUnknown() throws Exception {
+        // Arrange
+        // Act
+        // Assertions
         mockMvc.perform(get("/api/pq/keys/does-not-exist"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404));
     }
 
     @Test
-    void deleteUnknownKeyIdReturnsNotFound() throws Exception {
-        mockMvc.perform(delete("/api/pq/keys/does-not-exist"))
+    void deleteKey_ShouldRemoveKey_WhenKeyExists() throws Exception {
+        // Arrange
+        String keyId = read(createKey("{}"), "$.keyId");
+
+        // Act
+        // Assertions
+        mockMvc.perform(delete("/api/pq/keys/" + keyId))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/pq/keys/" + keyId))
                 .andExpect(status().isNotFound());
     }
 
     @Test
-    void blankPlaintextFailsValidation() throws Exception {
+    void deleteKey_ShouldReturnNotFound_WhenKeyIdIsUnknown() throws Exception {
+        // Arrange
+        // Act
+        // Assertions
+        mockMvc.perform(delete("/api/pq/keys/does-not-exist"))
+                .andExpect(status().isNotFound());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ML-KEM-512", "ML-KEM-768", "ML-KEM-1024"})
+    void encrypt_ShouldProduceDecryptablePayload_WhenStoredKeyIdIsUsed(String algorithm) throws Exception {
+        // Arrange
+        String keyId = read(createKey("{\"type\":\"ML-KEM\",\"algorithm\":\"" + algorithm + "\"}"), "$.keyId");
+
+        // Act
+        String payload = encrypt("{\"keyId\":\"" + keyId + "\",\"plaintext\":\"hello post-quantum world\",\"aad\":\"order-1234\"}");
+
+        // Assertions
+        assertEquals(1, (Integer) JsonPath.read(payload, "$.version"));
+        assertEquals(algorithm + "/AES-256-GCM/HKDF-SHA256", read(payload, "$.algorithm"));
+        assertEquals("order-1234", read(payload, "$.aad"));
+        assertEquals("hello post-quantum world", decrypt(keyId, payload));
+    }
+
+    @Test
+    void decrypt_ShouldReturnPlaintext_WhenRawKeysAreUsed() throws Exception {
+        // Arrange
+        String created = createKey("{\"type\":\"ML-KEM\",\"algorithm\":\"ML-KEM-768\"}");
+        String publicKey = read(created, "$.publicKey");
+        String privateKey = read(created, "$.privateKey");
+        String payload = encrypt("{\"publicKey\":\"" + publicKey + "\",\"plaintext\":\"stateless path\"}");
+
+        // Act
+        // Assertions
+        mockMvc.perform(post("/api/pq/decrypt")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"privateKey\":\"" + privateKey + "\",\"payload\":" + payload + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.plaintext").value("stateless path"));
+    }
+
+    @Test
+    void encrypt_ShouldPreferKeyId_WhenPublicKeyIsAlsoSupplied() throws Exception {
+        // Arrange
+        String keyId = read(createKey("{}"), "$.keyId");
+        String otherPublicKey = read(createKey("{}"), "$.publicKey");
+
+        // Act
+        String payload = encrypt("{\"keyId\":\"" + keyId + "\",\"publicKey\":\"" + otherPublicKey + "\",\"plaintext\":\"keyId wins\"}");
+
+        // Assertions
+        assertEquals("keyId wins", decrypt(keyId, payload));
+    }
+
+    @Test
+    void encrypt_ShouldReturnBadRequest_WhenPlaintextIsBlank() throws Exception {
+        // Arrange
         String keyId = read(createKey("{}"), "$.keyId");
 
+        // Act
+        // Assertions
         mockMvc.perform(post("/api/pq/encrypt")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"keyId\":\"" + keyId + "\",\"plaintext\":\"  \"}"))
@@ -203,7 +225,10 @@ class PqCryptoControllerTest {
     }
 
     @Test
-    void malformedJsonReturnsBadRequest() throws Exception {
+    void encrypt_ShouldReturnBadRequest_WhenJsonIsMalformed() throws Exception {
+        // Arrange
+        // Act
+        // Assertions
         mockMvc.perform(post("/api/pq/encrypt")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{not-json"))
@@ -212,73 +237,109 @@ class PqCryptoControllerTest {
     }
 
     @Test
-    void encryptWithoutKeyMaterialReturnsBadRequest() throws Exception {
+    void encrypt_ShouldReturnBadRequest_WhenKeyMaterialIsMissing() throws Exception {
+        // Arrange
+        // Act
+        // Assertions
         mockMvc.perform(post("/api/pq/encrypt")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"plaintext\":\"no key supplied\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("keyId")));
+                .andExpect(jsonPath("$.message").value(containsString("keyId")));
     }
 
     @Test
-    void usingSignatureKeyForEncryptionReturnsBadRequest() throws Exception {
+    void encrypt_ShouldReturnBadRequest_WhenSignatureKeyIsUsed() throws Exception {
+        // Arrange
         String dsaKeyId = read(createKey("{\"type\":\"ML-DSA\",\"algorithm\":\"ML-DSA-65\"}"), "$.keyId");
 
+        // Act
+        // Assertions
         mockMvc.perform(post("/api/pq/encrypt")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"keyId\":\"" + dsaKeyId + "\",\"plaintext\":\"wrong key type\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("expected ML-KEM")));
+                .andExpect(jsonPath("$.message").value(containsString("expected ML-KEM")));
     }
 
     @Test
-    void unsupportedAlgorithmReturnsBadRequest() throws Exception {
-        mockMvc.perform(post("/api/pq/keys")
+    void decrypt_ShouldReturnBadRequest_WhenCiphertextIsTampered() throws Exception {
+        // Arrange
+        String keyId = read(createKey("{}"), "$.keyId");
+        String payload = encrypt("{\"keyId\":\"" + keyId + "\",\"plaintext\":\"do not tamper\"}");
+        String ciphertext = read(payload, "$.ciphertext");
+        char replacement = ciphertext.charAt(0) == 'A' ? 'B' : 'A';
+        String tamperedPayload = payload.replaceFirst("\"ciphertext\":\"" + Pattern.quote(ciphertext) + "\"", "\"ciphertext\":\"" + replacement + ciphertext.substring(1) + "\"");
+        assertNotEquals(payload, tamperedPayload, "ciphertext should have been replaced");
+
+        // Act
+        // Assertions
+        mockMvc.perform(post("/api/pq/decrypt")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"type\":\"ML-KEM\",\"algorithm\":\"RSA-2048\"}"))
+                        .content("{\"keyId\":\"" + keyId + "\",\"payload\":" + tamperedPayload + "}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Unsupported ML-KEM algorithm")));
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value(containsString("authentication tag mismatch")));
     }
 
     @Test
-    void keyMetadataDoesNotExposePrivateKeyAndCanBeDeleted() throws Exception {
-        String created = createKey("{\"type\":\"ML-KEM\",\"algorithm\":\"ML-KEM-768\"}");
-        String keyId = read(created, "$.keyId");
+    void decrypt_ShouldReturnBadRequest_WhenAadIsTampered() throws Exception {
+        // Arrange
+        String keyId = read(createKey("{}"), "$.keyId");
+        String payload = encrypt("{\"keyId\":\"" + keyId + "\",\"plaintext\":\"bound\",\"aad\":\"tenant-A\"}");
+        String tamperedPayload = payload.replace("\"aad\":\"tenant-A\"", "\"aad\":\"tenant-B\"");
+        assertNotEquals(payload, tamperedPayload, "aad should have been replaced");
 
-        mockMvc.perform(get("/api/pq/keys/" + keyId))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.keyId").value(keyId))
-                .andExpect(jsonPath("$.algorithm").value("ML-KEM-768"))
-                .andExpect(jsonPath("$.publicKey").isNotEmpty())
-                .andExpect(jsonPath("$.privateKey").doesNotExist());
-
-        mockMvc.perform(delete("/api/pq/keys/" + keyId))
-                .andExpect(status().isNoContent());
-
-        mockMvc.perform(get("/api/pq/keys/" + keyId))
-                .andExpect(status().isNotFound());
-    }
-
-    @Test
-    void signAndVerifyWithStoredKey() throws Exception {
-        String created = createKey("{\"type\":\"ML-DSA\",\"algorithm\":\"ML-DSA-65\"}");
-        String keyId = read(created, "$.keyId");
-        String message = "transfer 10 units to account 7";
-
-        MvcResult signResult = mockMvc.perform(post("/api/pq/sign")
+        // Act
+        // Assertions
+        mockMvc.perform(post("/api/pq/decrypt")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"keyId\":\"" + keyId + "\",\"message\":\"" + message + "\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.algorithm").value("ML-DSA-65"))
-                .andReturn();
-        String signature = JsonPath.read(signResult.getResponse().getContentAsString(), "$.signature");
+                        .content("{\"keyId\":\"" + keyId + "\",\"payload\":" + tamperedPayload + "}"))
+                .andExpect(status().isBadRequest());
+    }
 
+    @Test
+    void decrypt_ShouldReturnBadRequest_WhenKeyIsWrong() throws Exception {
+        // Arrange
+        String firstKeyId = read(createKey("{}"), "$.keyId");
+        String secondKeyId = read(createKey("{}"), "$.keyId");
+        String payload = encrypt("{\"keyId\":\"" + firstKeyId + "\",\"plaintext\":\"for first key only\"}");
+
+        // Act
+        // Assertions
+        mockMvc.perform(post("/api/pq/decrypt")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"keyId\":\"" + secondKeyId + "\",\"payload\":" + payload + "}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ML-DSA-44", "ML-DSA-65", "ML-DSA-87"})
+    void verify_ShouldReturnValid_WhenSignedWithStoredKey(String algorithm) throws Exception {
+        // Arrange
+        String keyId = read(createKey("{\"type\":\"ML-DSA\",\"algorithm\":\"" + algorithm + "\"}"), "$.keyId");
+        String signature = sign("{\"keyId\":\"" + keyId + "\",\"message\":\"transfer 10 units\"}", algorithm);
+
+        // Act
+        // Assertions
         mockMvc.perform(post("/api/pq/verify")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"keyId\":\"" + keyId + "\",\"message\":\"" + message + "\",\"signature\":\"" + signature + "\"}"))
+                        .content("{\"keyId\":\"" + keyId + "\",\"message\":\"transfer 10 units\",\"signature\":\"" + signature + "\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.valid").value(true));
+                .andExpect(jsonPath("$.valid").value(true))
+                .andExpect(jsonPath("$.algorithm").value(algorithm));
+    }
 
+    @Test
+    void verify_ShouldReturnInvalid_WhenMessageIsTampered() throws Exception {
+        // Arrange
+        String keyId = read(createKey("""
+                {"type":"ML-DSA","algorithm":"ML-DSA-65"}
+                """), "$.keyId");
+        String signature = sign("{\"keyId\":\"" + keyId + "\",\"message\":\"original message\"}", "ML-DSA-65");
+
+        // Act
+        // Assertions
         mockMvc.perform(post("/api/pq/verify")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"keyId\":\"" + keyId + "\",\"message\":\"tampered message\",\"signature\":\"" + signature + "\"}"))
@@ -287,57 +348,36 @@ class PqCryptoControllerTest {
     }
 
     @Test
-    void signWithMlDsa44AndVerify() throws Exception {
-        String created = createKey("{\"type\":\"ML-DSA\",\"algorithm\":\"ML-DSA-44\"}");
-        String keyId = read(created, "$.keyId");
-        String message = "ml-dsa-44 signature test";
-
-        MvcResult signResult = mockMvc.perform(post("/api/pq/sign")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"keyId\":\"" + keyId + "\",\"message\":\"" + message + "\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.algorithm").value("ML-DSA-44"))
-                .andReturn();
-        String signature = JsonPath.read(signResult.getResponse().getContentAsString(), "$.signature");
-
-        mockMvc.perform(post("/api/pq/verify")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"keyId\":\"" + keyId + "\",\"message\":\"" + message + "\",\"signature\":\"" + signature + "\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.valid").value(true));
-    }
-
-    @Test
-    void verifyWithInvalidBase64SignatureReturnsBadRequest() throws Exception {
-        String created = createKey("{\"type\":\"ML-DSA\",\"algorithm\":\"ML-DSA-65\"}");
-        String keyId = read(created, "$.keyId");
-
-        mockMvc.perform(post("/api/pq/verify")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"keyId\":\"" + keyId + "\",\"message\":\"hello\",\"signature\":\"!!!not-base64!!!\"}"))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
-    void signAndVerifyWithRawKeys() throws Exception {
+    void verify_ShouldReturnValid_WhenRawKeysAreUsed() throws Exception {
+        // Arrange
         String created = createKey("{\"type\":\"ML-DSA\",\"algorithm\":\"ML-DSA-87\"}");
         String publicKey = read(created, "$.publicKey");
         String privateKey = read(created, "$.privateKey");
+        String signature = sign("{\"privateKey\":\"" + privateKey + "\",\"message\":\"raw key message\"}", "ML-DSA-87");
 
-        MvcResult signResult = mockMvc.perform(post("/api/pq/sign")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"privateKey\":\"" + privateKey + "\",\"message\":\"raw key message\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.algorithm").value("ML-DSA-87"))
-                .andReturn();
-        String signature = JsonPath.read(signResult.getResponse().getContentAsString(), "$.signature");
-
+        // Act
+        // Assertions
         mockMvc.perform(post("/api/pq/verify")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"publicKey\":\"" + publicKey + "\",\"message\":\"raw key message\",\"signature\":\"" + signature + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.valid").value(true))
                 .andExpect(jsonPath("$.algorithm").value("ML-DSA-87"));
+    }
+
+    @Test
+    void verify_ShouldReturnBadRequest_WhenSignatureIsNotBase64() throws Exception {
+        // Arrange
+        String keyId = read(createKey("""
+                {"type":"ML-DSA","algorithm":"ML-DSA-65"}
+                """), "$.keyId");
+
+        // Act
+        // Assertions
+        mockMvc.perform(post("/api/pq/verify")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"keyId\":\"" + keyId + "\",\"message\":\"hello\",\"signature\":\"!!!not-base64!!!\"}"))
+                .andExpect(status().isBadRequest());
     }
 
     private String createKey(String body) throws Exception {
@@ -358,16 +398,22 @@ class PqCryptoControllerTest {
         return result.getResponse().getContentAsString();
     }
 
-    private String decrypt(String keyId, String payload, String path) throws Exception {
+    private String decrypt(String keyId, String payload) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/pq/decrypt")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"keyId\":\"" + keyId + "\",\"payload\":" + payload + "}"))
                 .andExpect(status().isOk())
                 .andReturn();
-        return JsonPath.read(result.getResponse().getContentAsString(), path);
+        return read(result.getResponse().getContentAsString(), "$.plaintext");
     }
 
-    private static String read(String json, String path) {
-        return JsonPath.read(json, path);
+    private String sign(String body, String expectedAlgorithm) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/pq/sign")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.algorithm").value(expectedAlgorithm))
+                .andReturn();
+        return read(result.getResponse().getContentAsString(), "$.signature");
     }
 }
