@@ -23,15 +23,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static com.mb.apigateway.constant.GatewayServiceConstants.API;
-import static com.mb.apigateway.constant.GatewayServiceConstants.CLIENT_ID;
-import static com.mb.apigateway.constant.GatewayServiceConstants.DEVICE_INFO_HEADER;
-import static com.mb.apigateway.constant.GatewayServiceConstants.IDEMPOTENCY_KEY_HEADER;
-import static com.mb.apigateway.constant.GatewayServiceConstants.MDC_CONTEXT;
-import static com.mb.apigateway.constant.GatewayServiceConstants.PAGE_URL_HEADER;
-import static com.mb.apigateway.constant.GatewayServiceConstants.SESSION_ID;
-import static com.mb.apigateway.constant.GatewayServiceConstants.USERNAME;
-import static com.mb.apigateway.constant.GatewayServiceConstants.USER_AGENT_HEADER;
+import static com.mb.apigateway.constant.GatewayServiceConstants.*;
 
 /**
  * Initializes MDC and {@link com.mb.apigateway.context.ContextHolder} for every request and
@@ -50,6 +42,7 @@ public class AdjustedLoggingFilter implements GlobalFilter, Ordered {
 
     private static final HashSet<MediaType> SUPPORTED_MEDIA_TYPES = Stream.of(MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML, MediaType.APPLICATION_FORM_URLENCODED).collect(Collectors.toCollection(HashSet::new));
     private static final String UNSUPPORTED_MEDIA_TYPE_NOT_LOGGED = "Unsupported Media Type Not Logged";
+    private static final String SENSITIVE_BODY_NOT_LOGGED = "Sensitive Body Not Logged";
 
     @NonNull
     @Override
@@ -73,7 +66,7 @@ public class AdjustedLoggingFilter implements GlobalFilter, Ordered {
                                         executeWithMDC(exchange, () -> log.error("Request processing failed. Method: {}, URI: {}, RequestBody: {}, Error: {}",
                                                         request.getMethod(),
                                                         request.getURI(),
-                                                        SUPPORTED_MEDIA_TYPES.stream().anyMatch(mediaType -> mediaType.isCompatibleWith(request.getHeaders().getContentType())) ? exchange.getAttribute(ServerWebExchangeUtils.CACHED_REQUEST_BODY_ATTR) : UNSUPPORTED_MEDIA_TYPE_NOT_LOGGED,
+                                                        requestBodyForLog(exchange, request),
                                                         error.getMessage()
                                                 ),
                                                 sessionId.get()
@@ -85,7 +78,7 @@ public class AdjustedLoggingFilter implements GlobalFilter, Ordered {
                                                         executeWithMDC(exchange, () -> log.error("Request processing failed. Method: {}, URI: {}, RequestBody: {}, Status: {}",
                                                                         request.getMethod(),
                                                                         request.getURI(),
-                                                                        SUPPORTED_MEDIA_TYPES.stream().anyMatch(mediaType -> mediaType.isCompatibleWith(request.getHeaders().getContentType())) ? exchange.getAttribute(ServerWebExchangeUtils.CACHED_REQUEST_BODY_ATTR) : UNSUPPORTED_MEDIA_TYPE_NOT_LOGGED,
+                                                                        requestBodyForLog(exchange, request),
                                                                         statusCode
                                                                 ),
                                                                 sessionId.get()
@@ -100,6 +93,15 @@ public class AdjustedLoggingFilter implements GlobalFilter, Ordered {
     @Override
     public int getOrder() {
         return Ordered.HIGHEST_PRECEDENCE + 1;
+    }
+
+    private Object requestBodyForLog(ServerWebExchange exchange, ServerHttpRequest request) {
+        if (Boolean.TRUE.equals(exchange.getAttribute(SENSITIVE_BODY))) {
+            return SENSITIVE_BODY_NOT_LOGGED;
+        }
+        return SUPPORTED_MEDIA_TYPES.stream().anyMatch(mediaType -> mediaType.isCompatibleWith(request.getHeaders().getContentType()))
+                ? exchange.getAttribute(ServerWebExchangeUtils.CACHED_REQUEST_BODY_ATTR)
+                : UNSUPPORTED_MEDIA_TYPE_NOT_LOGGED;
     }
 
     private void initializeMDCAndContext(ServerWebExchange exchange, String sessionId) {

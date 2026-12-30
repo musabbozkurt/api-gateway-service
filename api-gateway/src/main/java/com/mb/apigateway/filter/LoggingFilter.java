@@ -12,11 +12,13 @@ import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.util.AntPathMatcher;
 import org.springframework.web.server.ServerWebExchange;
+import org.springframework.web.util.pattern.PathPatternParser;
 import reactor.core.publisher.Mono;
 
 import java.util.UUID;
 
 import static com.mb.apigateway.constant.GatewayServiceConstants.CLIENT_ID;
+import static com.mb.apigateway.constant.GatewayServiceConstants.SENSITIVE_BODY;
 import static com.mb.apigateway.constant.GatewayServiceConstants.USERNAME;
 
 @Slf4j
@@ -33,6 +35,11 @@ public class LoggingFilter implements GlobalFilter, Ordered {
     @NonNull
     @Override
     public Mono<Void> filter(@NonNull ServerWebExchange exchange, @NonNull GatewayFilterChain chain) {
+        // Flag first: body capture and logging in later filters must honor this even when request logging is disabled
+        if (isBodySensitive(exchange.getRequest())) {
+            exchange.getAttributes().put(SENSITIVE_BODY, true);
+        }
+
         // Skip logging if disabled or path is excluded
         if (!loggingConfig.isEnabled() || isPathExcluded(exchange.getRequest().getURI().getPath())) {
             return chain.filter(exchange);
@@ -79,6 +86,13 @@ public class LoggingFilter implements GlobalFilter, Ordered {
     public int getOrder() {
         // Set a high precedence to ensure this filter runs first
         return Ordered.HIGHEST_PRECEDENCE;
+    }
+
+    // Matches the same way as the route "Path" predicate, so matrix parameters cannot bypass it
+    private boolean isBodySensitive(ServerHttpRequest request) {
+        return loggingConfig.getSensitivePaths()
+                .stream()
+                .anyMatch(pattern -> PathPatternParser.defaultInstance.parse(pattern).matches(request.getPath().pathWithinApplication()));
     }
 
     private boolean isPathExcluded(String path) {

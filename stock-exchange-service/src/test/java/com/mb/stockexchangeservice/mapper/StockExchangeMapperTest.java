@@ -15,13 +15,13 @@ class StockExchangeMapperTest extends BaseUnitTest {
 
     @Test
     void map_StockExchangeToApiStockExchangeResponse_ShouldSucceed() {
-        // arrange
+        // Arrange
         StockExchange stockExchange = getStockExchange();
 
-        // act
+        // Act
         ApiStockExchangeResponse result = stockExchangeMapper.map(stockExchange);
 
-        // assertion
+        // Assertions
         assertEquals(stockExchange.getName(), result.getName());
         assertEquals(stockExchange.getDescription(), result.getDescription());
         assertEquals(stockExchange.isLiveInMarket(), result.isLiveInMarket());
@@ -32,13 +32,13 @@ class StockExchangeMapperTest extends BaseUnitTest {
 
     @Test
     void map_ApiStockExchangeRequestToStockExchange_ShouldSucceed() {
-        // arrange
+        // Arrange
         ApiStockExchangeRequest apiStockExchangeRequest = getApiStockExchangeRequest();
 
-        // act
+        // Act
         StockExchange result = stockExchangeMapper.map(apiStockExchangeRequest);
 
-        // assertion
+        // Assertions
         assertEquals(apiStockExchangeRequest.getName(), result.getName());
         assertEquals(apiStockExchangeRequest.getDescription(), result.getDescription());
     }

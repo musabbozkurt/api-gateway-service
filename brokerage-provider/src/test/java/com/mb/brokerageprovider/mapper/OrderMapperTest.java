@@ -20,14 +20,13 @@ public class OrderMapperTest extends BaseUnitTest {
 
     @Test
     void map_OrderToApiOrderResponse_ShouldSucceed() {
-        // arrange
+        // Arrange
         Order order = getOrder();
 
-        // act
+        // Act
         ApiOrderResponse result = orderMapper.map(order);
 
-        // assertion
-
+        // Assertions
         assertEquals(order.getQuantity(), result.getQuantity());
         assertEquals(order.getUser().getId(), result.getUser().getId());
         assertEquals(order.getProductCode(), result.getProductCode());
@@ -35,13 +34,13 @@ public class OrderMapperTest extends BaseUnitTest {
 
     @Test
     void map_ListOfOrderToListOfApiOrderResponse_ShouldSucceed() {
-        // arrange
+        // Arrange
         List<Order> apiOrderRequest = getOrders();
 
-        // act
+        // Act
         List<ApiOrderResponse> result = orderMapper.map(apiOrderRequest);
 
-        // assertion
+        // Assertions
         assertEquals(apiOrderRequest.getFirst().getQuantity(), result.getFirst().getQuantity());
         assertEquals(apiOrderRequest.getFirst().getUser().getId(), result.getFirst().getUser().getId());
         assertEquals(apiOrderRequest.getFirst().getProductCode(), result.getFirst().getProductCode());
@@ -49,13 +48,13 @@ public class OrderMapperTest extends BaseUnitTest {
 
     @Test
     void map_ApiOrderRequestToOrder_ShouldSucceed() {
-        // arrange
+        // Arrange
         ApiOrderRequest apiOrderRequest = getApiOrderRequest();
 
-        // act
+        // Act
         Order result = orderMapper.map(apiOrderRequest);
 
-        // assertion
+        // Assertions
         assertEquals(apiOrderRequest.getQuantity(), result.getQuantity());
         assertEquals(apiOrderRequest.getUserId(), result.getUserId());
         assertEquals(apiOrderRequest.getProductCode(), result.getProductCode());
@@ -63,15 +62,15 @@ public class OrderMapperTest extends BaseUnitTest {
 
     @Test
     void map_OrderWithPaginationToApiOrderResponsePagination_ShouldSucceed() {
-        // arrange
+        // Arrange
         List<Order> orders = getOrders();
 
         final Page<Order> orderPage = new PageImpl<>(orders, Pageable.ofSize(10), orders.size());
 
-        // act
+        // Act
         Page<ApiOrderResponse> result = orderMapper.map(orderPage);
 
-        // assertion
+        // Assertions
         assertEquals(orderPage.getSize(), result.getSize());
         assertEquals(orderPage.getContent().getFirst().getUser().getId(), result.getContent().getFirst().getUser().getId());
         assertEquals(orderPage.getContent().getFirst().getQuantity(), result.getContent().getFirst().getQuantity());

@@ -1,0 +1,59 @@
+spring:
+  application:
+    name: post-quantum-crypto-service
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: false
+  web:
+    error:
+      # Keep error responses machine-readable (the API is JSON only)
+      include-message: never
+
+server:
+  port: 8086
+
+# OpenAPI / Swagger UI
+#   Swagger UI:  http://localhost:8086/            (root redirects to the Swagger UI)
+#   OpenAPI doc: http://localhost:8086/post-quantum-crypto/api-docs
+# To disable in production: springdoc.api-docs.enabled=false and springdoc.swagger-ui.enabled=false
+springdoc:
+  api-docs:
+    path: /post-quantum-crypto/api-docs
+  default-produces-media-type: application/json
+  default-consumes-media-type: application/json
+  swagger-ui:
+    path: /swagger-ui.html
+    tryItOutEnabled: true
+    displayRequestDuration: true
+    operationsSorter: method
+    tagsSorter: alpha
+
+eureka:
+  client:
+    refresh:
+      # The refresh-scoped proxy cannot be created on JDK 28+, and nothing refreshes this config at runtime
+      enable: false
+    service-url:
+      defaultZone: ${EUREKA_CLIENT_SERVICE_URL:http://localhost:8761/eureka}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, metrics, loggers, prometheus
+  tracing:
+    sampling:
+      probability: 1.0
+  otlp:
+    metrics:
+      export:
+        url: ${OTEL_EXPORTER_OTLP_METRICS_URL:http://localhost:4318/v1/metrics}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_TRACES_URL:http://localhost:4318/v1/traces}
+    logging:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_LOGS_URL:http://localhost:4318/v1/logs}
