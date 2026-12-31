@@ -17,26 +17,26 @@ class StockMapperTest extends BaseUnitTest {
 
     @Test
     void map_StockToApiStockResponse_ShouldSucceed() {
-        // arrange
+        // Arrange
         Stock stock = getStock();
 
-        // act
+        // Act
         ApiStockResponse result = stockMapper.map(stock);
 
-        // assertion
+        // Assertions
         assertEquals(stock.getQuantity(), result.getQuantity());
         assertEquals(stock.getProductCode(), result.getProductCode());
     }
 
     @Test
     void map_ListOfStockToListOfApiStockResponse_ShouldSucceed() {
-        // arrange
+        // Arrange
         List<Stock> apiStockRequest = getStocks();
 
-        // act
+        // Act
         List<ApiStockResponse> result = stockMapper.map(apiStockRequest);
 
-        // assertion
+        // Assertions
         assertEquals(apiStockRequest.getFirst().getQuantity(), result.getFirst().getQuantity());
         assertEquals(apiStockRequest.getFirst().getProductCode(), result.getFirst().getProductCode());
         assertEquals(apiStockRequest.getFirst().getId(), result.getFirst().getId());
@@ -44,13 +44,13 @@ class StockMapperTest extends BaseUnitTest {
 
     @Test
     void map_ApiStockRequestToStock_ShouldSucceed() {
-        // arrange
+        // Arrange
         ApiStockRequest apiStockRequest = getApiStockRequest();
 
-        // act
+        // Act
         Stock result = stockMapper.map(apiStockRequest);
 
-        // assertion
+        // Assertions
         assertEquals(apiStockRequest.getQuantity(), result.getQuantity());
         assertEquals(apiStockRequest.getProductCode(), result.getProductCode());
     }

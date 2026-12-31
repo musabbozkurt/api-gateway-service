@@ -21,6 +21,7 @@ MAVEN_DIRS=(
   "notification-service"
   "openai-service"
   "payment-service"
+  "post-quantum-crypto-service"
   "service-registry"
   "spring-config-server"
   "stock-exchange-service"

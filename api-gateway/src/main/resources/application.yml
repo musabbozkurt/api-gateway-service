@@ -6,6 +6,7 @@ KAFKA_DEBEZIUM_SERVICE_BASE_URL: lb://kafka-debezium-service
 NOTIFICATION_SERVICE_BASE_URL: lb://notification-service
 OPENAI_SERVICE_BASE_URL: lb://openai-service
 PAYMENT_SERVICE_BASE_URL: lb://payment-service
+POST_QUANTUM_CRYPTO_SERVICE_BASE_URL: lb://post-quantum-crypto-service
 STOCK_EXCHANGE_SERVICE_BASE_URL: lb://stock-exchange-service
 STUDENT_SERVICE_BASE_URL: lb://student-service
 SWAGGER_APPLICATION_BASE_URL: lb://swagger-application
@@ -86,6 +87,10 @@ spring:
               predicates:
                 - Path=/payment/**
               uri: ${PAYMENT_SERVICE_BASE_URL}
+            - id: post-quantum-crypto-service
+              predicates:
+                - Path=/post-quantum-crypto/**
+              uri: ${POST_QUANTUM_CRYPTO_SERVICE_BASE_URL}
             - id: student-service
               predicates:
                 - Path=/student/**
@@ -208,6 +213,10 @@ springdoc:
         name: Payment Service
         uri: ${PAYMENT_SERVICE_BASE_URL}
         server-url: ${BASE_URL}/payment
+      - url: /post-quantum-crypto/api-docs
+        name: Post-Quantum Crypto Service
+        uri: ${POST_QUANTUM_CRYPTO_SERVICE_BASE_URL}
+        server-url: ${BASE_URL}/post-quantum-crypto
       - url: /student/api-docs
         name: Student Service
         uri: ${STUDENT_SERVICE_BASE_URL}
@@ -245,6 +254,8 @@ logging:
       - "/actuator/**"
     excludeContentTypes:
       - "multipart/form-data"
+    sensitivePaths: # Request/response bodies carry private keys and plaintext: never capture or log them
+      - "/post-quantum-crypto/**"
 
 elasticsearch:
   url: ${ELASTICSEARCH_URL:http://localhost:9200}
@@ -282,6 +293,7 @@ gateway-service:
       - /notification/api-docs
       - /openai/api-docs
       - /payment/api-docs
+      - /post-quantum-crypto/api-docs
       - /student/api-docs
       - /stock-exchange/api-docs
       - /stock-exchange/api/v1/auth/** # Stock-exchange-service auth endpoints (signin, signup, introspect)

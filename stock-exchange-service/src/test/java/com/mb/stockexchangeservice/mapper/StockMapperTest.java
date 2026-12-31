@@ -17,13 +17,13 @@ class StockMapperTest extends BaseUnitTest {
 
     @Test
     void map_StockToApiStockResponse_ShouldSucceed() {
-        // arrange
+        // Arrange
         Stock stock = getStock();
 
-        // act
+        // Act
         ApiStockResponse result = stockMapper.map(stock);
 
-        // assertion
+        // Assertions
         assertEquals(stock.getName(), result.getName());
         assertEquals(stock.getDescription(), result.getDescription());
         assertEquals(stock.getCurrentPrice(), result.getCurrentPrice());
@@ -31,13 +31,13 @@ class StockMapperTest extends BaseUnitTest {
 
     @Test
     void map_ListOfStockToListOfApiStockResponse_ShouldSucceed() {
-        // arrange
+        // Arrange
         List<Stock> apiStockRequest = getStocks();
 
-        // act
+        // Act
         List<ApiStockResponse> result = stockMapper.map(apiStockRequest);
 
-        // assertion
+        // Assertions
         assertEquals(apiStockRequest.getFirst().getName(), result.getFirst().getName());
         assertEquals(apiStockRequest.getFirst().getDescription(), result.getFirst().getDescription());
         assertEquals(apiStockRequest.getFirst().getCurrentPrice(), result.getFirst().getCurrentPrice());
@@ -46,13 +46,13 @@ class StockMapperTest extends BaseUnitTest {
 
     @Test
     void map_ApiStockRequestToStock_ShouldSucceed() {
-        // arrange
+        // Arrange
         ApiStockRequest apiStockRequest = getApiStockRequest();
 
-        // act
+        // Act
         Stock result = stockMapper.map(apiStockRequest);
 
-        // assertion
+        // Assertions
         assertEquals(apiStockRequest.getName(), result.getName());
         assertEquals(apiStockRequest.getDescription(), result.getDescription());
         assertEquals(apiStockRequest.getCurrentPrice(), result.getCurrentPrice());

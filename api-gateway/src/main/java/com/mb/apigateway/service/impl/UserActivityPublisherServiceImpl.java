@@ -337,7 +337,7 @@ public class UserActivityPublisherServiceImpl implements UserActivityPublisherSe
         addIfPresent(payload, HTTP_STATUS, activityEvent.httpStatus());
         addIfPresent(payload, ERROR_MESSAGE, activityEvent.errorMessage());
         addIfPresent(payload, IP_ADDRESS, extractClientIp(exchange));
-        if (MediaType.APPLICATION_JSON.isCompatibleWith(exchange.getRequest().getHeaders().getContentType())) {
+        if (!Boolean.TRUE.equals(exchange.getAttribute(SENSITIVE_BODY)) && MediaType.APPLICATION_JSON.isCompatibleWith(exchange.getRequest().getHeaders().getContentType())) {
             addIfPresent(payload, REQUEST_BODY, truncate(exchange.getAttribute(ServerWebExchangeUtils.CACHED_REQUEST_BODY_ATTR)));
         }
         addIfPresent(payload, RESPONSE_BODY, truncate(exchange.getAttribute(RESPONSE_BODY)));

@@ -40,6 +40,11 @@ public class LoggingConfig {
     private List<String> excludePaths = new ArrayList<>();
 
     /**
+     * Route path patterns whose request and response bodies must never be captured or logged
+     */
+    private List<String> sensitivePaths = new ArrayList<>();
+
+    /**
      * List of content types to exclude from body logging
      */
     private List<String> excludeContentTypes = new ArrayList<>();

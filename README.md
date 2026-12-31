@@ -43,6 +43,7 @@ Each module is zipped by the `Package Modules` workflow on every push to `main`
 | notification-service         | [zip](https://github.com/musabbozkurt/api-gateway-service/releases/download/modules-latest/notification-service.zip)         | [download](https://download-directory.github.io/?url=https://github.com/musabbozkurt/api-gateway-service/tree/main/notification-service)         | [clone](#clone-notification-service)         |
 | openai-service               | [zip](https://github.com/musabbozkurt/api-gateway-service/releases/download/modules-latest/openai-service.zip)               | [download](https://download-directory.github.io/?url=https://github.com/musabbozkurt/api-gateway-service/tree/main/openai-service)               | [clone](#clone-openai-service)               |
 | payment-service              | [zip](https://github.com/musabbozkurt/api-gateway-service/releases/download/modules-latest/payment-service.zip)              | [download](https://download-directory.github.io/?url=https://github.com/musabbozkurt/api-gateway-service/tree/main/payment-service)              | [clone](#clone-payment-service)              |
+| post-quantum-crypto-service  | [zip](https://github.com/musabbozkurt/api-gateway-service/releases/download/modules-latest/post-quantum-crypto-service.zip)  | [download](https://download-directory.github.io/?url=https://github.com/musabbozkurt/api-gateway-service/tree/main/post-quantum-crypto-service)  | [clone](#clone-post-quantum-crypto-service)  |
 | service-registry             | [zip](https://github.com/musabbozkurt/api-gateway-service/releases/download/modules-latest/service-registry.zip)             | [download](https://download-directory.github.io/?url=https://github.com/musabbozkurt/api-gateway-service/tree/main/service-registry)             | [clone](#clone-service-registry)             |
 | spring-config-server         | [zip](https://github.com/musabbozkurt/api-gateway-service/releases/download/modules-latest/spring-config-server.zip)         | [download](https://download-directory.github.io/?url=https://github.com/musabbozkurt/api-gateway-service/tree/main/spring-config-server)         | [clone](#clone-spring-config-server)         |
 | stock-exchange-service       | [zip](https://github.com/musabbozkurt/api-gateway-service/releases/download/modules-latest/stock-exchange-service.zip)       | [download](https://download-directory.github.io/?url=https://github.com/musabbozkurt/api-gateway-service/tree/main/stock-exchange-service)       | [clone](#clone-stock-exchange-service)       |
@@ -134,6 +135,16 @@ git clone --depth 1 --filter=blob:none --sparse https://github.com/musabbozkurt/
 
 </details>
 
+<details><summary>post-quantum-crypto-service</summary>
+
+#### clone-post-quantum-crypto-service
+
+```bash
+git clone --depth 1 --filter=blob:none --sparse https://github.com/musabbozkurt/api-gateway-service.git && cd api-gateway-service && git sparse-checkout set post-quantum-crypto-service
+```
+
+</details>
+
 <details><summary>service-registry</summary>
 
 #### clone-service-registry
@@ -211,6 +222,7 @@ git clone --depth 1 --filter=blob:none --sparse https://github.com/musabbozkurt/
     * brokerage-provider repo migration is completed
     * stock-exchange-service repo migration is completed
     * inventory-management-service repo migration is completed
+    * post-quantum-crypto-service — ML-KEM encryption and ML-DSA signatures (gateway route `/post-quantum-crypto/**`)
     * mb-modulith — Spring Modulith monolith (multi-domain APIs, per-module Flyway, Eureka client, gateway route `/modulith/**`)
    ```
 

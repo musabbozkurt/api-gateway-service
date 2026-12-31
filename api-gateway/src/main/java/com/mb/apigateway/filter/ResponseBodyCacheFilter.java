@@ -28,6 +28,10 @@ public class ResponseBodyCacheFilter implements GlobalFilter, Ordered {
     @NonNull
     @Override
     public Mono<Void> filter(@NonNull ServerWebExchange exchange, @NonNull GatewayFilterChain chain) {
+        if (Boolean.TRUE.equals(exchange.getAttribute(GatewayServiceConstants.SENSITIVE_BODY))) {
+            return chain.filter(exchange);
+        }
+
         ServerHttpResponse originalResponse = exchange.getResponse();
         DataBufferFactory bufferFactory = originalResponse.bufferFactory();
 
