@@ -338,7 +338,7 @@ services:
       - mb-network
 
   kafka:
-    image: confluentinc/cp-kafka:8.4.1
+    image: confluentinc/cp-kafka:8.4.2
     hostname: kafka
     container_name: kafka
     ports:
@@ -800,7 +800,7 @@ services:
       - mb-network
 
   debezium-kafka1:
-    image: confluentinc/cp-kafka:8.4.1
+    image: confluentinc/cp-kafka:8.4.2
     hostname: debezium-kafka1
     container_name: debezium-kafka1
     restart: on-failure
@@ -830,7 +830,7 @@ services:
       - mb-network
 
   debezium-kafka2:
-    image: confluentinc/cp-kafka:8.4.1
+    image: confluentinc/cp-kafka:8.4.2
     hostname: debezium-kafka2
     container_name: debezium-kafka2
     restart: on-failure
@@ -860,7 +860,7 @@ services:
       - mb-network
 
   debezium-kafka3:
-    image: confluentinc/cp-kafka:8.4.1
+    image: confluentinc/cp-kafka:8.4.2
     hostname: debezium-kafka3
     container_name: debezium-kafka3
     restart: on-failure
